@@ -1,31 +1,31 @@
-# vmgit: pull requests for running machines
+# Eden: pull requests for running machines
 
 Fork a [Virtax](https://virtax.dev/) machine, let agents or people work in each fork, then see what changed, merge the changes and verify the result.
 
 > **Status:** design stage. Everything below is planned unless the status table says it is done.
 
-`vmgit` is a working name. The in-machine daemon is `virtax-sessiond`.
+`Eden` is the project name. The in-machine daemon is `virtax-sessiond`.
 
 ## Why
 
 Virtax can fork a running machine, so several agents can start from the same live state. Their results then sit in separate machines.
 
-Git can merge the code. It does not record that one fork added a database column, another installed a library and a third started a new worker. `vmgit` records those changes and merges them.
+Git can merge the code. It does not record that one fork added a database column, another installed a library and a third started a new worker. `Eden` records those changes and merges them.
 
 ## How it looks
 
 Planned CLI:
 
 ```bash
-vmgit checkpoint web -m "base"   # capture a Virtax point with a history entry
-vmgit fork base agent-a
-vmgit fork base agent-b
-vmgit commit agent-a -m "add retry count"
-vmgit commit agent-b -m "add email worker"
-vmgit log agent-a
-vmgit diff agent-a agent-b
-vmgit merge agent-a agent-b --into main --dry-run
-vmgit merge agent-a agent-b --into main
+eden checkpoint web -m "base"   # capture a Virtax point with a history entry
+eden fork base agent-a
+eden fork base agent-b
+eden commit agent-a -m "add retry count"
+eden commit agent-b -m "add email worker"
+eden log agent-a
+eden diff agent-a agent-b
+eden merge agent-a agent-b --into main --dry-run
+eden merge agent-a agent-b --into main
 ```
 
 ## Concepts
@@ -62,7 +62,7 @@ File contents are stored by hash, as in Git.
 
 ```mermaid
 flowchart LR
-  CLI["vmgit CLI"] -->|Virtax SDK| API["Virtax control API"]
+  CLI["Eden CLI"] -->|Virtax SDK| API["Virtax control API"]
   API --> A["fork A: app + sessiond"]
   API --> B["fork B: app + sessiond"]
   A --> H["history service (host service)"]
@@ -108,7 +108,7 @@ Init waits 5 seconds for a hook answer, and a capture continues without one. So 
 Each tracked machine declares what matters. Anything outside it is not merged.
 
 ```yaml
-# vmgit.yaml
+# eden.yaml
 files:
   - /app
   - /etc/app

@@ -1,4 +1,4 @@
-# vmgit: work split
+# Eden: work split
 
 *25 Dec 2026 · @Gray*
 
@@ -8,11 +8,11 @@ One engineer stores and merges changes; the other captures them and drives Virta
 
 - [ ] Commit format
 - [ ] Calls between the CLI, `virtax-sessiond` and the history service
-- [ ] The `vmgit.yaml` manifest
+- [ ] The `eden.yaml` manifest
 
-With these fixed, Engineer 1 can build the merge against hand-written sample commits while Engineer 2 sets up Virtax.
+With these fixed, James can build the merge against hand-written sample commits while Joshua sets up Virtax.
 
-## Engineer 1: backend
+## James: backend
 
 Owns the history service and the merge engine.
 
@@ -23,9 +23,9 @@ Owns the history service and the merge engine.
 - [ ] Database row and migration merging
 - [ ] Conflict test cases
 
-## Engineer 2: platform and CLI
+## Joshua: platform and CLI
 
-Owns the Virtax setup, `virtax-sessiond` and the `vmgit` CLI.
+Owns the Virtax setup, `virtax-sessiond` and the `Eden` CLI.
 
 - [ ] Server and Virtax installation
 - [ ] Guest and host service packaging
@@ -39,7 +39,7 @@ Owns the Virtax setup, `virtax-sessiond` and the `vmgit` CLI.
 
 Submissions close on 2 January at 23:59 CET ([rules](https://virtax.dev/hackathon/)).
 
-| Date | Engineer 1 | Engineer 2 |
+| Date | James | Joshua |
 | --- | --- | --- |
 | 26 Dec | Commit format, sample data | Server, Virtax, fork hook test |
 | 27–28 Dec | History service, comparison logic | `virtax-sessiond`, file and package capture |

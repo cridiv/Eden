@@ -1,4 +1,4 @@
-# vmgit: build plan
+# Eden: build plan
 
 The target is one full merge working end to end by 31 December. Dates are CET.
 
@@ -13,15 +13,15 @@ Write these in a `shared/` package before splitting up.
 | Merge plan | changes to apply, conflicts, migrations in order, services to restart |
 | `sessiond` calls | Commit, Status, Seal, Apply, RunTests, History |
 | History service calls | save and read commits, save and read file contents, record lineage, plan a merge |
-| Manifest | `vmgit.yaml`: tracked paths, database, services, test command |
+| Manifest | `eden.yaml`: tracked paths, database, services, test command |
 
 The laptop can’t reach the history service directly, so the CLI reads history through `sessiond` in a running machine.
 
-## Engineer 1: history service and merge engine
+## James: history service and merge engine
 
 ### 26 Dec: data model
 
-- [ ] Define the shared types with Engineer 2
+- [ ] Define the shared types with Joshua
 - [ ] Write sample commits for base, A and B, including one conflict
 
 **Done when:** the samples pass `go vet` and Go tests.
@@ -47,7 +47,7 @@ The laptop can’t reach the history service directly, so the CLI reads history 
 
 **Done when:** a column migration from A and new rows from B both apply to a copy of base.
 
-## Engineer 2: Virtax, `sessiond` and CLI
+## Joshua: Virtax, `sessiond` and CLI
 
 ### 26 Dec: prove the platform
 
@@ -60,7 +60,7 @@ The laptop can’t reach the history service directly, so the CLI reads history 
 
 ### 27–28 Dec: capture
 
-- [ ] Read `vmgit.yaml`
+- [ ] Read `eden.yaml`
 - [ ] Hash tracked files and list installed packages and services
 - [ ] Build a commit from the differences and send it, with file contents
 - [ ] Seal checkpoints in `before-capture`, well within 5 seconds
@@ -86,8 +86,8 @@ The laptop can’t reach the history service directly, so the CLI reads history 
 | 28 Dec | Both | A real commit from a VM is stored and read back |
 | 30 Dec | Both | File and package merge works on real forks |
 | 31 Dec | Both | Full merge with database changes and tests |
-| 1 Jan | Engineer 1 | Conflict, failed-test and untracked-change cases |
-| 1 Jan | Engineer 2 | Demo app and install script, tried on a clean server |
+| 1 Jan | James | Conflict, failed-test and untracked-change cases |
+| 1 Jan | Joshua | Demo app and install script, tried on a clean server |
 | 2 Jan | Both | README, video of up to three minutes, submit early |
 
 Submissions close on 2 January at 23:59 CET ([rules](https://virtax.dev/hackathon/)).
