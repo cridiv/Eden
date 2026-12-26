@@ -1,0 +1,11 @@
+# Example Virtax cluster.toml entries for Eden.
+#
+# Guest service (runs inside each tracked machine):
+#   name: virtax-sessiond
+#   built from: ./platform/cmd/virtax-sessiond
+#
+# Host service (runs on the server, owned by Engineer 1):
+#   name: eden-history
+#   built from: ./backend/cmd/eden-history
+#
+# TODO: replace with the exact schema from docs.virtax.dev/setup/services.md.

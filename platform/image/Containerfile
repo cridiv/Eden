@@ -1,0 +1,6 @@
+# Build the tracked-machine oci image for Eden.
+#
+# TODO: choose the base image Virtax supports and install:
+#   - git
+#   - postgres
+#   - the virtax-sessiond binary built from ./platform/cmd/virtax-sessiond

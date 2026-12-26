@@ -1,0 +1,16 @@
+# platform (Engineer 2 / Joshua)
+
+This folder owns the Virtax platform pieces:
+
+- `cmd/eden` — the `eden` CLI
+- `cmd/virtax-sessiond` — the in-machine guest service
+- `internal/cli` — CLI commands
+- `internal/virtax` — Virtax control API client
+- `internal/capture` — file, package, and service capture
+- `internal/hooks` — `before-capture`, `after-start-from-point`, `after-wake`
+- `internal/sessiond` — guest service handlers
+- `examples/` — sample `eden.yaml` and demo app
+- `image/`, `deploy/`, `scripts/` — oci image, `cluster.toml` example, and build/install/demo scripts
+
+Contracts live in `../shared/` and are shared with `../backend/` (Engineer 1 / James).
+Build everything from the repo root with `go build ./...`.

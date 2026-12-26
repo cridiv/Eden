@@ -90,6 +90,53 @@ Init waits 5 seconds for a hook answer, and a capture continues without one. So 
 - It identifies the calling machine by source address, so a fork cannot reuse its parent's identity.
 - Virtax runs one copy of a host service per worker. The first version supports a single worker.
 
+## Repository layout
+
+One Go module at the repo root (`module eden`). Contracts live in `shared/`.
+Each engineer works in a separate folder so changes do not collide: `backend/`
+for James and `platform/` for Joshua.
+
+```text
+Eden/
+├── go.mod                          # module eden
+├── README.md  PLAN.md
+├── shared/                         # contracts, agreed first by both
+│   ├── types.go                    # Commit, Checkpoint, ChangeSet, MergePlan, Conflict
+│   ├── rpc.go                      # history service and sessiond call contracts
+│   ├── manifest.go                 # eden.yaml structs, parser and validation
+│   ├── fixtures/                   # sample base/fork-a/fork-b/conflict commits
+│   └── fixtures_test.go
+├── backend/                        # James (Engineer 1)
+│   ├── cmd/eden-history/main.go    # history service entrypoint (host service)
+│   └── internal/
+│       ├── history/                # SQLite store, SHA-256 store, lineage, whoIs, HTTP API
+│       ├── merge/                  # three-way compare, conflicts, plan, git merge-file
+│       └── pgdb/                   # Postgres logical decoding, rows, migrations
+└── platform/                       # Joshua (Engineer 2)
+    ├── cmd/
+    │   ├── eden/main.go            # CLI entrypoint
+    │   └── virtax-sessiond/main.go # guest service entrypoint
+    ├── internal/
+    │   ├── cli/                    # checkpoint, fork, commit, log, diff, merge
+    │   ├── virtax/                 # Virtax SDK / control API client
+    │   ├── capture/                # file, package and service snapshots
+    │   ├── hooks/                  # before-capture, after-start-from-point, after-wake
+    │   └── sessiond/               # guest server, seal, apply, run-tests, history
+    ├── examples/
+    │   ├── eden.yaml               # sample manifest
+    │   └── demo-app/               # demo web app + Postgres + worker
+    ├── image/                      # oci image: Git + Postgres + virtax-sessiond
+    ├── deploy/                     # cluster.toml.example
+    └── scripts/                    # build.sh, install-server.sh, demo.sh
+```
+
+Rules:
+
+- `shared/` is the only package imported by both sides; change it by agreement.
+- Each engineer commits only inside their own folder, so the two streams do not conflict.
+- `internal/` under each folder keeps packages private to that area.
+- The CLI calls `sessiond` and Virtax through `shared/` contracts and never imports `backend/`.
+
 ## What gets tracked
 
 | Kind | How changes are captured | How they merge |
