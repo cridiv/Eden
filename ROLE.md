@@ -25,7 +25,7 @@ Owns the history service and the merge engine.
 
 ## Joshua: platform and CLI
 
-Owns the Virtax setup, `virtax-sessiond` and the `Eden` CLI.
+Owns the Virtax setup, `virtax-sessiond` and the `eden` CLI.
 
 - [ ] Server and Virtax installation
 - [ ] Guest and host service packaging

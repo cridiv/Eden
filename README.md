@@ -62,7 +62,7 @@ File contents are stored by hash, as in Git.
 
 ```mermaid
 flowchart LR
-  CLI["Eden CLI"] -->|Virtax SDK| API["Virtax control API"]
+  CLI["eden CLI"] -->|Virtax SDK| API["Virtax control API"]
   API --> A["fork A: app + sessiond"]
   API --> B["fork B: app + sessiond"]
   A --> H["history service (host service)"]
