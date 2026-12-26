@@ -1,6 +1,12 @@
-# Build the tracked-machine oci image for Eden.
+# Guest service image for virtax-sessiond.
 #
-# TODO: choose the base image Virtax supports and install:
-#   - git
-#   - postgres
-#   - the virtax-sessiond binary built from ./platform/cmd/virtax-sessiond
+# Build after cross-compiling the static Linux binary:
+#   GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build \
+#     -o platform/.virtax/bin/virtax-sessiond ./platform/cmd/virtax-sessiond
+#   docker build -f platform/image/Containerfile platform/.virtax/bin
+#
+# The worker places the image's files under /virtax/services/virtax-sessiond/
+# inside each tracked machine and init runs the command from cluster.toml.
+FROM scratch
+COPY --chmod=755 virtax-sessiond /bin/virtax-sessiond
+ENTRYPOINT ["/bin/virtax-sessiond"]

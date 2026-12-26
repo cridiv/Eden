@@ -1,6 +1,7 @@
 docs/
 AGENTS.md
 platform/bin/
+platform/.virtax/
 stuff.txt
 tests/
 platform/BUILD_PLAN.md

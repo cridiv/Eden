@@ -2,12 +2,13 @@ package main
 
 import (
 	"log"
+	"os"
 
 	"eden/platform/internal/sessiond"
 )
 
 func main() {
-	if err := sessiond.Run(); err != nil {
+	if err := sessiond.Run(os.Args[1:]); err != nil {
 		log.Fatal(err)
 	}
 }

@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package eden.sessiond;
+
+// Every request and response body is a JSON encoding of the matching Go type
+// in shared/rpc.go. Virtax's Inside/Call forwards the bytes unchanged, so the
+// shared package stays the single source of truth for call shapes.
+message Envelope {
+  bytes json = 1;
+}
+
+service Sessiond {
+  rpc Status(Envelope) returns (Envelope);
+  rpc Commit(Envelope) returns (Envelope);
+  rpc Seal(Envelope) returns (Envelope);
+  rpc Apply(Envelope) returns (Envelope);
+  rpc RunTests(Envelope) returns (Envelope);
+  rpc History(Envelope) returns (Envelope);
+  rpc Diff(Envelope) returns (Envelope);
+  rpc MergePlan(Envelope) returns (Envelope);
+}
