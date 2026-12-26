@@ -24,11 +24,11 @@ The laptop can’t reach the history service directly, so the CLI reads history 
 - [ ] Define the shared types with Engineer 2
 - [ ] Write sample commits for base, A and B, including one conflict
 
-**Done when:** the samples pass type checks.
+**Done when:** the samples pass `go vet` and Go tests.
 
 ### 27–28 Dec: history service
 
-- [ ] Store commits and lineage in SQLite (`bun:sqlite`)
+- [ ] Store commits and lineage in SQLite (`database/sql` + `modernc.org/sqlite`)
 - [ ] Store file contents by SHA-256 hash
 - [ ] Identify callers with `whoIs`, never by an ID the caller sends
 - [ ] Find the common base of two machines, and refuse if there is none
@@ -52,11 +52,11 @@ The laptop can’t reach the history service directly, so the CLI reads history 
 ### 26 Dec: prove the platform
 
 - [ ] Set up a server with KVM and kernel 6.17 or later, and install Virtax
-- [ ] Build an empty guest service and host service with Bun
+- [ ] Build an empty guest service and host service with Go
 - [ ] Register both in `cluster.toml`
 - [ ] Fork a machine and confirm the fork hook reaches the host service
 
-**Done when:** a fork reports itself with its new machine ID. If this isn’t working within half a day, switch the services to Go.
+**Done when:** a fork reports itself with its new machine ID.
 
 ### 27–28 Dec: capture
 
