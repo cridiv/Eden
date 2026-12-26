@@ -1,0 +1,53 @@
+{
+  "description": "Base checkpoint: initial web app, api service on port 8000, and one order row",
+  "checkpoints": [
+    {
+      "id": "cp-base",
+      "commitId": "c1",
+      "machineId": "vm-base",
+      "pointId": "pt-base",
+      "complete": true,
+      "createdAt": "2026-12-26T09:00:00Z"
+    }
+  ],
+  "commits": [
+    {
+      "id": "c1",
+      "machineId": "vm-base",
+      "actor": "setup",
+      "why": "initial app baseline",
+      "ran": "npm start",
+      "changes": {
+        "files": [
+          {
+            "path": "src/checkout.js",
+            "kind": "git",
+            "after": "9f2a000000000000000000000000000000000000000000000000000000000001"
+          }
+        ],
+        "database": {
+          "rows": [
+            {
+              "table": "orders",
+              "pk": { "id": 1 },
+              "op": "insert",
+              "after": { "id": 1, "status": "pending", "total": 4200 }
+            }
+          ]
+        },
+        "services": [
+          {
+            "name": "api",
+            "action": "added",
+            "after": { "name": "api", "start": "npm start", "port": 8000 }
+          }
+        ]
+      },
+      "tests": "passed",
+      "createdAt": "2026-12-26T09:00:00Z"
+    }
+  ],
+  "blobs": {
+    "9f2a000000000000000000000000000000000000000000000000000000000001": "export function checkout(order) {\n  return charge(order.total);\n}\n"
+  }
+}

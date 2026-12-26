@@ -1,0 +1,55 @@
+{
+  "description": "Fork A: adds retry_count migration and updates src/checkout.js",
+  "checkpoints": [
+    {
+      "id": "cp-a",
+      "commitId": "c2",
+      "machineId": "vm-agent-a",
+      "pointId": "pt-a",
+      "parentCheckpointId": "cp-base",
+      "complete": true,
+      "createdAt": "2026-12-26T10:00:00Z"
+    }
+  ],
+  "commits": [
+    {
+      "id": "c2",
+      "machineId": "vm-agent-a",
+      "parent": "c1",
+      "actor": "agent-a",
+      "why": "add retry count column and checkout retry handling",
+      "ran": "npm run migrate",
+      "changes": {
+        "files": [
+          {
+            "path": "src/checkout.js",
+            "kind": "git",
+            "before": "9f2a000000000000000000000000000000000000000000000000000000000001",
+            "after": "41bc000000000000000000000000000000000000000000000000000000000002"
+          }
+        ],
+        "database": {
+          "migrations": [
+            {
+              "path": "migrations/004_retry.sql",
+              "hash": "aa11000000000000000000000000000000000000000000000000000000000004",
+              "orderKey": "004_retry.sql"
+            }
+          ]
+        },
+        "services": [
+          {
+            "name": "api",
+            "action": "restarted"
+          }
+        ]
+      },
+      "tests": "passed",
+      "createdAt": "2026-12-26T10:00:00Z"
+    }
+  ],
+  "blobs": {
+    "41bc000000000000000000000000000000000000000000000000000000000002": "export function checkout(order) {\n  const retries = order.retry_count ?? 0;\n  return charge(order.total, { retries });\n}\n",
+    "aa11000000000000000000000000000000000000000000000000000000000004": "ALTER TABLE orders ADD COLUMN retry_count INTEGER NOT NULL DEFAULT 0;\n"
+  }
+}

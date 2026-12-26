@@ -1,0 +1,57 @@
+{
+  "description": "Fork B: installs nodemailer, adds email worker service, and inserts a job row",
+  "checkpoints": [
+    {
+      "id": "cp-b",
+      "commitId": "c3",
+      "machineId": "vm-agent-b",
+      "pointId": "pt-b",
+      "parentCheckpointId": "cp-base",
+      "complete": true,
+      "createdAt": "2026-12-26T10:05:00Z"
+    }
+  ],
+  "commits": [
+    {
+      "id": "c3",
+      "machineId": "vm-agent-b",
+      "parent": "c1",
+      "actor": "agent-b",
+      "why": "add email worker and enqueue welcome job",
+      "ran": "npm install nodemailer",
+      "changes": {
+        "packages": [
+          {
+            "manager": "npm",
+            "name": "nodemailer",
+            "after": "6.9.15"
+          }
+        ],
+        "database": {
+          "rows": [
+            {
+              "table": "jobs",
+              "pk": { "id": 10 },
+              "op": "insert",
+              "after": { "id": 10, "kind": "welcome_email", "status": "queued" }
+            }
+          ]
+        },
+        "services": [
+          {
+            "name": "worker",
+            "action": "added",
+            "after": { "name": "worker", "start": "npm run worker" }
+          }
+        ]
+      },
+      "tests": "passed",
+      "createdAt": "2026-12-26T10:05:00Z"
+    }
+  ],
+  "expected": {
+    "baseCheckpointId": "cp-base",
+    "migrationsInOrder": ["migrations/004_retry.sql"],
+    "servicesToRestart": ["api", "worker"]
+  }
+}
