@@ -22,8 +22,9 @@ eden fork base agent-a
 eden fork base agent-b
 eden commit agent-a -m "add retry count"
 eden commit agent-b -m "add email worker"
-eden log agent-a
-eden diff agent-a agent-b
+eden status agent-a
+eden log agent-a --oneline
+eden diff agent-a agent-b --stat
 eden merge agent-a agent-b --into main --dry-run
 eden merge agent-a agent-b --into main
 ```

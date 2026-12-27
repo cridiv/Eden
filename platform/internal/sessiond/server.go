@@ -12,12 +12,16 @@ import (
 	"fmt"
 	"log"
 	"net"
+	"os"
+	"sort"
 	"sync"
+	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"eden/platform/internal/capture"
 	sessiondpb "eden/platform/internal/sessiond/pb"
 	initpb "eden/platform/internal/virtax/pb/initpb"
 	"eden/shared"
@@ -110,16 +114,23 @@ func (s *Server) Hook(_ context.Context, req *initpb.HookRequest) (*initpb.HookA
 	moment := req.GetMoment()
 	switch moment {
 	case initpb.Hook_HOOK_BEFORE_CAPTURE:
-		// TODO(capture): seal pending changes here within the 5s hook budget.
+		if err := s.sealPendingLocked(); err != nil {
+			log.Printf("before-capture failed machine=%s: %v", s.state.MachineID, err)
+			s.state.Pending = nil
+			s.state.LastHook = "before-capture-failed"
+			_ = saveState(s.stateDir, s.state)
+			return &initpb.HookAnswer{Done: false}, nil
+		}
 		s.state.LastHook = "before-capture"
 	case initpb.Hook_HOOK_AFTER_START_FROM_POINT:
 		// A fork inherits the base checkpoint on disk; it becomes this
-		// machine's parent checkpoint.
+		// machine's parent checkpoint and any staged work is discarded.
 		if s.state.LastCheckpointID != "" {
 			parent := s.state.LastCheckpointID
 			s.state.ParentCheckpointID = &parent
 			s.state.LastCheckpointID = ""
 		}
+		s.state.Pending = nil
 		s.state.LastHook = "after-start-from-point"
 	case initpb.Hook_HOOK_AFTER_WAKE:
 		if st, err := loadState(s.stateDir); err == nil {
@@ -137,9 +148,49 @@ func (s *Server) Hook(_ context.Context, req *initpb.HookRequest) (*initpb.HookA
 	return &initpb.HookAnswer{Done: true}, nil
 }
 
-// Status returns the current machine identity and checkpoint links.
+// sealPendingLocked snapshots the tracked state, diffs it against the baseline,
+// stages changed file contents locally, and remembers the pending checkpoint.
+// It does no network I/O so it stays inside the 5 second before-capture budget.
+func (s *Server) sealPendingLocked() error {
+	manifest, err := capture.LoadManifest(s.cfg.Manifest)
+	if err != nil {
+		return err
+	}
+	scanner := capture.NewScanner(manifest)
+	snapshot, contents, err := scanner.Scan()
+	if err != nil {
+		return fmt.Errorf("scan: %w", err)
+	}
+	changes, blobs, err := capture.Diff(s.state.Baseline, snapshot, contents)
+	if err != nil {
+		return fmt.Errorf("diff: %w", err)
+	}
+	checkpointID, err := newID("cp_")
+	if err != nil {
+		return fmt.Errorf("checkpoint id: %w", err)
+	}
+	if err := stageBlobs(s.stateDir, checkpointID, blobs); err != nil {
+		return err
+	}
+	// The point snapshot is taken right after this hook, so the advanced
+	// baseline and checkpoint id must already be on disk for forks to inherit.
+	s.state.Baseline = snapshot
+	s.state.LastCheckpointID = checkpointID
+	s.state.Pending = &Pending{
+		CheckpointID: checkpointID,
+		Sealed:       true,
+		Changes:      changes,
+		Snapshot:     snapshot,
+	}
+	return nil
+}
+
+// Status returns the current machine identity, live pending changes, and
+// checkpoint links.
 func (s *Server) Status(_ context.Context, _ *sessiondpb.Envelope) (*sessiondpb.Envelope, error) {
 	s.mu.Lock()
+	defer s.mu.Unlock()
+
 	resp := shared.SessionStatusResponse{
 		MachineID:          s.state.MachineID,
 		ParentCheckpointID: s.state.ParentCheckpointID,
@@ -148,18 +199,164 @@ func (s *Server) Status(_ context.Context, _ *sessiondpb.Envelope) (*sessiondpb.
 		id := s.state.LastCheckpointID
 		resp.LastCheckpointID = &id
 	}
-	s.mu.Unlock()
+	if changes, err := s.liveChangesLocked(); err == nil {
+		resp.PendingChanges = changes
+	} else if s.state.Pending != nil && s.state.Pending.Sealed {
+		resp.PendingChanges = s.state.Pending.Changes
+	}
 	return encodeEnvelope(resp)
+}
+
+// liveChangesLocked scans the tracked paths and diffs them against the
+// baseline without staging anything.
+func (s *Server) liveChangesLocked() (shared.ChangeSet, error) {
+	manifest, err := capture.LoadManifest(s.cfg.Manifest)
+	if err != nil {
+		return shared.ChangeSet{}, err
+	}
+	snapshot, contents, err := capture.NewScanner(manifest).Scan()
+	if err != nil {
+		return shared.ChangeSet{}, err
+	}
+	changes, _, err := capture.Diff(s.state.Baseline, snapshot, contents)
+	if err != nil {
+		return shared.ChangeSet{}, err
+	}
+	return changes, nil
+}
+
+// Seal finalises the sealed pending commit for a point id: it uploads blobs,
+// the commit and the checkpoint to the history service, then advances the
+// baseline.
+func (s *Server) Seal(ctx context.Context, env *sessiondpb.Envelope) (*sessiondpb.Envelope, error) {
+	var req shared.SessionSealRequest
+	if err := decodeEnvelope(env, &req); err != nil {
+		return nil, err
+	}
+	if req.PointID == "" {
+		return nil, status.Error(codes.InvalidArgument, "seal: pointId is required")
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	pending := s.state.Pending
+	if pending == nil || !pending.Sealed {
+		return nil, status.Error(codes.FailedPrecondition, "seal: no sealed pending changes (before-capture did not seal in time)")
+	}
+	if s.cfg.History == "" {
+		return nil, status.Error(codes.FailedPrecondition, "seal: history URL is not configured")
+	}
+	history := newHistoryClient(s.cfg.History)
+
+	blobs, err := readStagedBlobs(s.stateDir, pending.CheckpointID)
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "seal: %v", err)
+	}
+	hashes := make([]string, 0, len(blobs))
+	for hash := range blobs {
+		hashes = append(hashes, hash)
+	}
+	sort.Strings(hashes)
+	for _, hash := range hashes {
+		put, err := history.PutBlob(ctx, blobs[hash])
+		if err != nil {
+			return nil, status.Errorf(codes.Unavailable, "seal: upload blob %s: %v", hash, err)
+		}
+		if put.SHA256 != "" && put.SHA256 != hash {
+			return nil, status.Errorf(codes.Internal, "seal: history stored blob %s as %s", hash, put.SHA256)
+		}
+	}
+
+	why := req.Why
+	if why == "" {
+		why = pending.Why
+	}
+	if why == "" {
+		why = "checkpoint"
+	}
+	commitID, err := newID("c_")
+	if err != nil {
+		return nil, status.Errorf(codes.Internal, "seal: commit id: %v", err)
+	}
+	var parent *string
+	if s.state.LastCommitID != "" {
+		p := s.state.LastCommitID
+		parent = &p
+	}
+	now := time.Now().UTC()
+	commit := shared.Commit{
+		ID:        commitID,
+		MachineID: s.state.MachineID,
+		Parent:    parent,
+		Actor:     "eden",
+		Why:       why,
+		Changes:   pending.Changes,
+		Tests:     shared.TestUnknown,
+		CreatedAt: now,
+	}
+	if err := commit.Validate(); err != nil {
+		return nil, status.Errorf(codes.Internal, "seal: invalid commit: %v", err)
+	}
+	if err := history.CreateCommit(ctx, commit); err != nil {
+		return nil, status.Errorf(codes.Unavailable, "seal: upload commit: %v", err)
+	}
+
+	checkpoint := shared.Checkpoint{
+		ID:                 pending.CheckpointID,
+		CommitID:           commit.ID,
+		MachineID:          s.state.MachineID,
+		PointID:            req.PointID,
+		ParentCheckpointID: s.state.ParentCheckpointID,
+		Complete:           true,
+		CreatedAt:          now,
+	}
+	if err := checkpoint.Validate(); err != nil {
+		return nil, status.Errorf(codes.Internal, "seal: invalid checkpoint: %v", err)
+	}
+	if err := history.CreateCheckpoint(ctx, checkpoint); err != nil {
+		return nil, status.Errorf(codes.Unavailable, "seal: upload checkpoint: %v", err)
+	}
+
+	s.state.Baseline = pending.Snapshot
+	s.state.LastCheckpointID = checkpoint.ID
+	s.state.LastCommitID = commit.ID
+	s.state.Pending = nil
+	if err := saveState(s.stateDir, s.state); err != nil {
+		return nil, status.Errorf(codes.Internal, "seal: save state: %v", err)
+	}
+	_ = os.RemoveAll(pendingDir(s.stateDir, pending.CheckpointID))
+	log.Printf("sealed checkpoint=%s commit=%s point=%s", checkpoint.ID, commit.ID, checkpoint.PointID)
+
+	return encodeEnvelope(shared.SessionSealResponse{Checkpoint: checkpoint})
+}
+
+// History reads the machine's checkpoints from the history service via sessiond.
+func (s *Server) History(ctx context.Context, env *sessiondpb.Envelope) (*sessiondpb.Envelope, error) {
+	var req shared.SessionHistoryRequest
+	if err := decodeEnvelope(env, &req); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	machineID := s.state.MachineID
+	historyURL := s.cfg.History
+	s.mu.Unlock()
+	if req.MachineID != "" {
+		machineID = req.MachineID
+	}
+	if historyURL == "" {
+		return nil, status.Error(codes.FailedPrecondition, "history: history URL is not configured")
+	}
+	lineage, err := newHistoryClient(historyURL).Lineage(ctx, machineID)
+	if err != nil {
+		return nil, status.Errorf(codes.Unavailable, "history: %v", err)
+	}
+	return encodeEnvelope(shared.SessionHistoryResponse{Checkpoints: lineage.Checkpoints})
 }
 
 // Commit records the pending changes as a commit.
 func (s *Server) Commit(context.Context, *sessiondpb.Envelope) (*sessiondpb.Envelope, error) {
 	return nil, status.Error(codes.Unimplemented, "sessiond Commit: not implemented yet")
-}
-
-// Seal finalises a checkpoint for a point id.
-func (s *Server) Seal(context.Context, *sessiondpb.Envelope) (*sessiondpb.Envelope, error) {
-	return nil, status.Error(codes.Unimplemented, "sessiond Seal: not implemented yet")
 }
 
 // Apply applies a merge plan on the merged fork.
@@ -172,19 +369,42 @@ func (s *Server) RunTests(context.Context, *sessiondpb.Envelope) (*sessiondpb.En
 	return nil, status.Error(codes.Unimplemented, "sessiond RunTests: not implemented yet")
 }
 
-// History proxies history reads through sessiond.
-func (s *Server) History(context.Context, *sessiondpb.Envelope) (*sessiondpb.Envelope, error) {
-	return nil, status.Error(codes.Unimplemented, "sessiond History: not implemented yet")
-}
-
 // Diff proxies a fork comparison through sessiond.
-func (s *Server) Diff(context.Context, *sessiondpb.Envelope) (*sessiondpb.Envelope, error) {
-	return nil, status.Error(codes.Unimplemented, "sessiond Diff: not implemented yet")
+func (s *Server) Diff(ctx context.Context, env *sessiondpb.Envelope) (*sessiondpb.Envelope, error) {
+	var req shared.DiffRequest
+	if err := decodeEnvelope(env, &req); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	historyURL := s.cfg.History
+	s.mu.Unlock()
+	if historyURL == "" {
+		return nil, status.Error(codes.FailedPrecondition, "diff: history URL is not configured")
+	}
+	resp, err := newHistoryClient(historyURL).Diff(ctx, req)
+	if err != nil {
+		return nil, status.Errorf(codes.Unavailable, "diff: %v", err)
+	}
+	return encodeEnvelope(resp)
 }
 
 // MergePlan proxies a merge plan request through sessiond.
-func (s *Server) MergePlan(context.Context, *sessiondpb.Envelope) (*sessiondpb.Envelope, error) {
-	return nil, status.Error(codes.Unimplemented, "sessiond MergePlan: not implemented yet")
+func (s *Server) MergePlan(ctx context.Context, env *sessiondpb.Envelope) (*sessiondpb.Envelope, error) {
+	var req shared.MergePlanRequest
+	if err := decodeEnvelope(env, &req); err != nil {
+		return nil, err
+	}
+	s.mu.Lock()
+	historyURL := s.cfg.History
+	s.mu.Unlock()
+	if historyURL == "" {
+		return nil, status.Error(codes.FailedPrecondition, "merge plan: history URL is not configured")
+	}
+	plan, err := newHistoryClient(historyURL).MergePlan(ctx, req)
+	if err != nil {
+		return nil, status.Errorf(codes.Unavailable, "merge plan: %v", err)
+	}
+	return encodeEnvelope(plan)
 }
 
 func encodeEnvelope(v any) (*sessiondpb.Envelope, error) {

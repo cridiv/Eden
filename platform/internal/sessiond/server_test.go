@@ -3,6 +3,8 @@ package sessiond
 import (
 	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 
 	initpb "eden/platform/internal/virtax/pb/initpb"
@@ -11,7 +13,20 @@ import (
 
 func TestConfigureHookAndStatus(t *testing.T) {
 	dir := t.TempDir()
-	rawCfg, err := json.Marshal(Config{Manifest: "/app/eden.yaml", History: "http://169.254.169.254", StateDir: dir})
+	app := filepath.Join(dir, "app")
+	if err := os.MkdirAll(filepath.Join(app, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(app, "src", "a.js"), []byte("a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	manifestPath := filepath.Join(dir, "eden.yaml")
+	manifestYAML := "files:\n  - " + filepath.ToSlash(app) + "\n"
+	if err := os.WriteFile(manifestPath, []byte(manifestYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stateDir := filepath.Join(dir, "state")
+	rawCfg, err := json.Marshal(Config{Manifest: manifestPath, History: "http://169.254.169.254", StateDir: stateDir})
 	if err != nil {
 		t.Fatalf("marshal config: %v", err)
 	}
@@ -25,7 +40,7 @@ func TestConfigureHookAndStatus(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("Configure: %v", err)
 	}
-	st, err := loadState(dir)
+	st, err := loadState(stateDir)
 	if err != nil {
 		t.Fatalf("loadState: %v", err)
 	}
@@ -33,22 +48,23 @@ func TestConfigureHookAndStatus(t *testing.T) {
 		t.Fatalf("machine id = %q, want mch_base", st.MachineID)
 	}
 
-	// Simulate the base checkpoint left on disk by a captured point.
-	srv.mu.Lock()
-	srv.state.LastCheckpointID = "cp-base"
-	st = srv.state
-	srv.mu.Unlock()
-	if err := saveState(dir, st); err != nil {
-		t.Fatalf("saveState: %v", err)
-	}
-
 	if _, err := srv.Hook(context.Background(), &initpb.HookRequest{Moment: initpb.Hook_HOOK_BEFORE_CAPTURE}); err != nil {
 		t.Fatalf("Hook before-capture: %v", err)
 	}
-	st, _ = loadState(dir)
+	st, _ = loadState(stateDir)
 	if st.LastHook != "before-capture" {
 		t.Fatalf("last hook = %q, want before-capture", st.LastHook)
 	}
+	if st.Pending == nil || !st.Pending.Sealed {
+		t.Fatalf("before-capture did not seal pending changes")
+	}
+	if st.LastCheckpointID == "" {
+		t.Fatalf("before-capture did not record a checkpoint id on disk")
+	}
+	if len(st.Baseline.Files) == 0 {
+		t.Fatalf("before-capture did not advance the baseline")
+	}
+	baseCheckpointID := st.LastCheckpointID
 
 	// A fork configures with its new machine id, then after-start-from-point
 	// turns the inherited checkpoint into its parent.
@@ -74,8 +90,8 @@ func TestConfigureHookAndStatus(t *testing.T) {
 	if status.MachineID != "mch_fork" {
 		t.Fatalf("status machine id = %q, want mch_fork", status.MachineID)
 	}
-	if status.ParentCheckpointID == nil || *status.ParentCheckpointID != "cp-base" {
-		t.Fatalf("parent checkpoint = %v, want cp-base", status.ParentCheckpointID)
+	if status.ParentCheckpointID == nil || *status.ParentCheckpointID != baseCheckpointID {
+		t.Fatalf("parent checkpoint = %v, want %s", status.ParentCheckpointID, baseCheckpointID)
 	}
 	if status.LastCheckpointID != nil {
 		t.Fatalf("last checkpoint = %v, want nil on a fresh fork", *status.LastCheckpointID)

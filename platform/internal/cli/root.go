@@ -1,20 +1,32 @@
 // Package cli implements the eden command line interface.
 package cli
 
-import (
-	"errors"
-	"fmt"
-)
+import "fmt"
 
-var errNotImplemented = errors.New("not implemented")
+const rootUsage = `usage: eden <command> [args]
+
+commands:
+  status <machine>                           show pending changes and checkpoint state
+  commit <machine> -m <why>                  record pending changes as a commit
+  checkpoint <machine> -m <why>              capture a Virtax point with a history entry
+  fork <point> <name>                        fork a machine from a point
+  log <machine> [--oneline] [--json]         show checkpoint history
+  diff <a> <b> [--stat] [--machine <name>]   compare two forks
+  merge <a> <b> --into <name> [--dry-run]    merge two forks into a new fork
+`
 
 // Run dispatches an eden subcommand.
 func Run(args []string) error {
 	if len(args) == 0 {
-		usage()
+		fmt.Print(rootUsage)
 		return nil
 	}
 	switch args[0] {
+	case "-h", "--help", "help":
+		fmt.Print(rootUsage)
+		return nil
+	case "status":
+		return runStatus(args[1:])
 	case "checkpoint":
 		return runCheckpoint(args[1:])
 	case "fork":
@@ -28,17 +40,15 @@ func Run(args []string) error {
 	case "merge":
 		return runMerge(args[1:])
 	default:
-		return fmt.Errorf("unknown command %q", args[0])
+		return fmt.Errorf("unknown command %q\n\n%s", args[0], rootUsage)
 	}
 }
 
-func usage() {
-	fmt.Println("usage: eden <command> [args]")
-	fmt.Println("commands:")
-	fmt.Println("  checkpoint <machine> -m <why>   capture a Virtax point with a history entry")
-	fmt.Println("  fork <point> <name>             fork a machine from a point")
-	fmt.Println("  commit <machine> -m <why>       record the pending changes as a commit")
-	fmt.Println("  log <machine>                   list commits and checkpoints")
-	fmt.Println("  diff <a> <b>                    compare two forks")
-	fmt.Println("  merge <a> <b> --into <machine> [--dry-run]")
+func wantsHelp(args []string) bool {
+	for _, arg := range args {
+		if arg == "-h" || arg == "--help" {
+			return true
+		}
+	}
+	return false
 }
