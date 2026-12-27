@@ -37,12 +37,14 @@ type Server struct {
 	state      State
 	stateDir   string
 	configured bool
+	runner     processRunner
+	services   *serviceManager
 }
 
 // NewServer returns a Server with default configuration.
 func NewServer() *Server {
 	cfg := defaultConfig()
-	return &Server{cfg: cfg, stateDir: cfg.StateDir}
+	return &Server{cfg: cfg, stateDir: cfg.StateDir, runner: osRunner{}}
 }
 
 // Run starts the guest service on the socket path passed as the last argument.
@@ -94,6 +96,23 @@ func (s *Server) Configure(_ context.Context, req *initpb.ConfigureRequest) (*in
 	s.stateDir = cfg.StateDir
 	s.state = st
 	s.configured = true
+
+	workdir := ""
+	manifest, manifestErr := capture.LoadManifest(cfg.Manifest)
+	if manifestErr == nil {
+		workdir = manifestWorkdir(manifest)
+	}
+	if s.services == nil {
+		s.services = newServiceManager(cfg.StateDir, workdir)
+	}
+	if manifestErr == nil && req.GetWhy() == initpb.Why_WHY_STARTED {
+		for _, spec := range manifest.Services {
+			if err := s.services.Start(spec); err != nil {
+				log.Printf("configure: start service %s: %v", spec.Name, err)
+			}
+		}
+	}
+
 	log.Printf("configured machine=%s why=%s manifest=%s history=%s stateDir=%s",
 		st.MachineID, req.GetWhy(), cfg.Manifest, cfg.History, cfg.StateDir)
 	return &initpb.ConfigureAnswer{Configured: true}, nil
@@ -143,6 +162,13 @@ func (s *Server) Hook(_ context.Context, req *initpb.HookRequest) (*initpb.HookA
 
 	if err := saveState(s.stateDir, s.state); err != nil {
 		return nil, status.Errorf(codes.Internal, "hook: %v", err)
+	}
+	if moment == initpb.Hook_HOOK_AFTER_START_FROM_POINT && s.cfg.History != "" {
+		lineageCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		if err := newHistoryClient(s.cfg.History).RecordLineage(lineageCtx, s.state.MachineID, s.state.ParentCheckpointID); err != nil {
+			log.Printf("lineage upload failed machine=%s: %v", s.state.MachineID, err)
+		}
+		cancel()
 	}
 	log.Printf("hook machine=%s moment=%s", s.state.MachineID, moment)
 	return &initpb.HookAnswer{Done: true}, nil
@@ -242,7 +268,7 @@ func (s *Server) Seal(ctx context.Context, env *sessiondpb.Envelope) (*sessiondp
 
 	pending := s.state.Pending
 	if pending == nil || !pending.Sealed {
-		return nil, status.Error(codes.FailedPrecondition, "seal: no sealed pending changes (before-capture did not seal in time)")
+		return s.sealIncompleteLocked(ctx, req)
 	}
 	if s.cfg.History == "" {
 		return nil, status.Error(codes.FailedPrecondition, "seal: history URL is not configured")
@@ -292,7 +318,7 @@ func (s *Server) Seal(ctx context.Context, env *sessiondpb.Envelope) (*sessiondp
 		Actor:     "eden",
 		Why:       why,
 		Changes:   pending.Changes,
-		Tests:     shared.TestUnknown,
+		Tests:     s.effectiveTestsLocked(),
 		CreatedAt: now,
 	}
 	if err := commit.Validate(); err != nil {
@@ -357,16 +383,6 @@ func (s *Server) History(ctx context.Context, env *sessiondpb.Envelope) (*sessio
 // Commit records the pending changes as a commit.
 func (s *Server) Commit(context.Context, *sessiondpb.Envelope) (*sessiondpb.Envelope, error) {
 	return nil, status.Error(codes.Unimplemented, "sessiond Commit: not implemented yet")
-}
-
-// Apply applies a merge plan on the merged fork.
-func (s *Server) Apply(context.Context, *sessiondpb.Envelope) (*sessiondpb.Envelope, error) {
-	return nil, status.Error(codes.Unimplemented, "sessiond Apply: not implemented yet")
-}
-
-// RunTests runs verification commands on the machine.
-func (s *Server) RunTests(context.Context, *sessiondpb.Envelope) (*sessiondpb.Envelope, error) {
-	return nil, status.Error(codes.Unimplemented, "sessiond RunTests: not implemented yet")
 }
 
 // Diff proxies a fork comparison through sessiond.

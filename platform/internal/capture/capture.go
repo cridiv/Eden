@@ -166,6 +166,9 @@ func Diff(baseline, current Snapshot, contents map[string][]byte) (shared.Change
 		}
 		if hasAfter {
 			lc.After = stringPtr(after)
+			if err := addBlob(blobs, contents, path, after); err != nil {
+				return shared.ChangeSet{}, nil, err
+			}
 		}
 		changes.Lockfiles = append(changes.Lockfiles, lc)
 	}

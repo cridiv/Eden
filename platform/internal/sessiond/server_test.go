@@ -26,7 +26,7 @@ func TestConfigureHookAndStatus(t *testing.T) {
 		t.Fatal(err)
 	}
 	stateDir := filepath.Join(dir, "state")
-	rawCfg, err := json.Marshal(Config{Manifest: manifestPath, History: "http://169.254.169.254", StateDir: stateDir})
+	rawCfg, err := json.Marshal(Config{Manifest: manifestPath, History: "http://127.0.0.1:1", StateDir: stateDir})
 	if err != nil {
 		t.Fatalf("marshal config: %v", err)
 	}

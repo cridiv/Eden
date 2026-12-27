@@ -173,7 +173,9 @@ host service (the real `eden-history` server is Engineer 1's work):
 - **CLI** (git-style, machine is positional): `status`, `commit -m`,
   `checkpoint -m`, `fork`, `log [--oneline|--json]`,
   `diff <a> <b> [--stat] [--machine]`, `merge <a> <b> --into <name> [--dry-run] [--resolve ...]`.
-  `merge` non-dry-run stops after the plan until `Apply`/`RunTests` are done.
+  `sessiond.Apply` (files, lockfiles, packages, migrations, rows, services using the proposed G5 vocabulary)
+  and `sessiond.RunTests` are implemented and unit-tested with a fake runner/history.
+  `eden merge` non-dry-run still stops after the plan until base-point lookup (G12) and the real history plan are wired.
 - Tests: `go test ./...` passes for `capture`, `cli`, `sessiond` (including a
   fake-history Seal test and fork-baseline test). `shared/` and `history/` have
   no test files yet.
@@ -315,7 +317,7 @@ Current development workflow on the test cluster:
 | Lineage and checkpoints | Must | In progress — `sessiond` records lineage/checkpoints and uploads via HTTP; history backend pending |
 | File and package diffs | Must | In progress — capture + fixtures done; merge engine pending |
 | Database row and migration diffs | Must | In progress — migrations captured; row decoding/merge pending |
-| Merge dry run, apply and verify | Must | In progress — CLI dry-run + proxies done; `Apply`/`RunTests` pending |
+| Merge dry run, apply and verify | Must | In progress — CLI dry-run + proxies done; `sessiond.Apply`/`RunTests` done; CLI merge apply pending G12 |
 | `log` and `diff` in the CLI | Must | In progress — `status/commit/checkpoint/fork/log` live; real diff depends on history |
 | Web view of branches and conflicts | Nice | Not started |
 | `blame`, `cherry-pick`, `revert` | Later | Not started |

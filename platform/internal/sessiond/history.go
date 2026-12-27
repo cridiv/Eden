@@ -57,6 +57,42 @@ func (h *historyClient) Lineage(ctx context.Context, machineID string) (shared.L
 	return out, nil
 }
 
+func (h *historyClient) GetBlob(ctx context.Context, sha string) ([]byte, error) {
+	if h.baseURL == "" {
+		return nil, fmt.Errorf("history URL is not configured")
+	}
+	path := "/v1/blobs/" + url.PathEscape(sha)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, h.baseURL+path, nil)
+	if err != nil {
+		return nil, fmt.Errorf("history %s: %w", path, err)
+	}
+	resp, err := h.http.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("history %s: %w", path, err)
+	}
+	defer resp.Body.Close()
+	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if err != nil {
+		return nil, fmt.Errorf("history %s: read response: %w", path, err)
+	}
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		var apiErr shared.APIError
+		if json.Unmarshal(data, &apiErr) == nil && apiErr.Code != "" {
+			return nil, fmt.Errorf("history %s: %s", path, apiErr.Error())
+		}
+		return nil, fmt.Errorf("history %s: %s", path, resp.Status)
+	}
+	return data, nil
+}
+
+func (h *historyClient) RecordLineage(ctx context.Context, machineID string, parentCheckpointID *string) error {
+	body, err := json.Marshal(shared.RecordLineageRequest{MachineID: machineID, ParentCheckpointID: parentCheckpointID})
+	if err != nil {
+		return fmt.Errorf("encode lineage: %w", err)
+	}
+	return h.do(ctx, http.MethodPost, "/v1/lineage", body, "application/json", nil)
+}
+
 func (h *historyClient) Diff(ctx context.Context, req shared.DiffRequest) (shared.DiffResponse, error) {
 	body, err := json.Marshal(req)
 	if err != nil {

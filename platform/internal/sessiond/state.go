@@ -68,14 +68,15 @@ type Pending struct {
 
 // State is the persisted per-machine session state.
 type State struct {
-	MachineID          string           `json:"machineId"`
-	ParentCheckpointID *string          `json:"parentCheckpointId,omitempty"`
-	LastCheckpointID   string           `json:"lastCheckpointId,omitempty"`
-	LastCommitID       string           `json:"lastCommitId,omitempty"`
-	LastHook           string           `json:"lastHook,omitempty"`
-	Baseline           capture.Snapshot `json:"baseline,omitempty"`
-	Pending            *Pending         `json:"pending,omitempty"`
-	UpdatedAt          time.Time        `json:"updatedAt"`
+	MachineID          string            `json:"machineId"`
+	ParentCheckpointID *string           `json:"parentCheckpointId,omitempty"`
+	LastCheckpointID   string            `json:"lastCheckpointId,omitempty"`
+	LastCommitID       string            `json:"lastCommitId,omitempty"`
+	LastHook           string            `json:"lastHook,omitempty"`
+	LastTests          shared.TestStatus `json:"lastTests,omitempty"`
+	Baseline           capture.Snapshot  `json:"baseline,omitempty"`
+	Pending            *Pending          `json:"pending,omitempty"`
+	UpdatedAt          time.Time         `json:"updatedAt"`
 }
 
 func statePath(stateDir string) string {

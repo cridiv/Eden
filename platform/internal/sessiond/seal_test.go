@@ -148,13 +148,29 @@ func TestSealUploadsToHistory(t *testing.T) {
 		t.Fatalf("baseline was not updated")
 	}
 
-	// A second Seal without a new capture must refuse.
+	// A second Seal without a new capture creates an incomplete checkpoint
+	// and does not advance the baseline or last checkpoint.
 	secondEnv, _ := encodeEnvelope(shared.SessionSealRequest{PointID: "pnt_2"})
-	if _, err := srv.Seal(context.Background(), secondEnv); err == nil {
-		t.Fatalf("second Seal should fail without a new sealed snapshot")
+	secondRespEnv, err := srv.Seal(context.Background(), secondEnv)
+	if err != nil {
+		t.Fatalf("second Seal: %v", err)
+	}
+	var secondResp shared.SessionSealResponse
+	if err := json.Unmarshal(secondRespEnv.GetJson(), &secondResp); err != nil {
+		t.Fatalf("decode second seal: %v", err)
+	}
+	if secondResp.Checkpoint.Complete || secondResp.Checkpoint.PointID != "pnt_2" {
+		t.Fatalf("second checkpoint = %+v, want incomplete pnt_2", secondResp.Checkpoint)
+	}
+	stAfterIncomplete, err := loadState(stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stAfterIncomplete.LastCheckpointID != cp.ID {
+		t.Fatalf("incomplete seal advanced last checkpoint to %q", stAfterIncomplete.LastCheckpointID)
 	}
 
-	// History reads back the uploaded checkpoint.
+	// History reads back the uploaded checkpoints.
 	histEnv, _ := encodeEnvelope(shared.SessionHistoryRequest{MachineID: "mch_test"})
 	histResp, err := srv.History(context.Background(), histEnv)
 	if err != nil {
@@ -164,7 +180,7 @@ func TestSealUploadsToHistory(t *testing.T) {
 	if err := json.Unmarshal(histResp.GetJson(), &hist); err != nil {
 		t.Fatalf("decode history: %v", err)
 	}
-	if len(hist.Checkpoints) != 1 || hist.Checkpoints[0].ID != cp.ID {
+	if len(hist.Checkpoints) != 2 || hist.Checkpoints[0].ID != cp.ID || hist.Checkpoints[1].Complete {
 		t.Fatalf("history checkpoints = %+v", hist.Checkpoints)
 	}
 
