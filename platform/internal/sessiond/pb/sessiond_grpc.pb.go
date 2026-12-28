@@ -19,14 +19,15 @@ import (
 const _ = grpc.SupportPackageIsVersion9
 
 const (
-	Sessiond_Status_FullMethodName    = "/eden.sessiond.Sessiond/Status"
-	Sessiond_Commit_FullMethodName    = "/eden.sessiond.Sessiond/Commit"
-	Sessiond_Seal_FullMethodName      = "/eden.sessiond.Sessiond/Seal"
-	Sessiond_Apply_FullMethodName     = "/eden.sessiond.Sessiond/Apply"
-	Sessiond_RunTests_FullMethodName  = "/eden.sessiond.Sessiond/RunTests"
-	Sessiond_History_FullMethodName   = "/eden.sessiond.Sessiond/History"
-	Sessiond_Diff_FullMethodName      = "/eden.sessiond.Sessiond/Diff"
-	Sessiond_MergePlan_FullMethodName = "/eden.sessiond.Sessiond/MergePlan"
+	Sessiond_Status_FullMethodName     = "/eden.sessiond.Sessiond/Status"
+	Sessiond_Commit_FullMethodName     = "/eden.sessiond.Sessiond/Commit"
+	Sessiond_Seal_FullMethodName       = "/eden.sessiond.Sessiond/Seal"
+	Sessiond_Apply_FullMethodName      = "/eden.sessiond.Sessiond/Apply"
+	Sessiond_RunTests_FullMethodName   = "/eden.sessiond.Sessiond/RunTests"
+	Sessiond_History_FullMethodName    = "/eden.sessiond.Sessiond/History"
+	Sessiond_Diff_FullMethodName       = "/eden.sessiond.Sessiond/Diff"
+	Sessiond_MergePlan_FullMethodName  = "/eden.sessiond.Sessiond/MergePlan"
+	Sessiond_Checkpoint_FullMethodName = "/eden.sessiond.Sessiond/Checkpoint"
 )
 
 // SessiondClient is the client API for Sessiond service.
@@ -41,6 +42,7 @@ type SessiondClient interface {
 	History(ctx context.Context, in *Envelope, opts ...grpc.CallOption) (*Envelope, error)
 	Diff(ctx context.Context, in *Envelope, opts ...grpc.CallOption) (*Envelope, error)
 	MergePlan(ctx context.Context, in *Envelope, opts ...grpc.CallOption) (*Envelope, error)
+	Checkpoint(ctx context.Context, in *Envelope, opts ...grpc.CallOption) (*Envelope, error)
 }
 
 type sessiondClient struct {
@@ -131,6 +133,16 @@ func (c *sessiondClient) MergePlan(ctx context.Context, in *Envelope, opts ...gr
 	return out, nil
 }
 
+func (c *sessiondClient) Checkpoint(ctx context.Context, in *Envelope, opts ...grpc.CallOption) (*Envelope, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Envelope)
+	err := c.cc.Invoke(ctx, Sessiond_Checkpoint_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // SessiondServer is the server API for Sessiond service.
 // All implementations must embed UnimplementedSessiondServer
 // for forward compatibility.
@@ -143,6 +155,7 @@ type SessiondServer interface {
 	History(context.Context, *Envelope) (*Envelope, error)
 	Diff(context.Context, *Envelope) (*Envelope, error)
 	MergePlan(context.Context, *Envelope) (*Envelope, error)
+	Checkpoint(context.Context, *Envelope) (*Envelope, error)
 	mustEmbedUnimplementedSessiondServer()
 }
 
@@ -176,6 +189,9 @@ func (UnimplementedSessiondServer) Diff(context.Context, *Envelope) (*Envelope, 
 }
 func (UnimplementedSessiondServer) MergePlan(context.Context, *Envelope) (*Envelope, error) {
 	return nil, status.Error(codes.Unimplemented, "method MergePlan not implemented")
+}
+func (UnimplementedSessiondServer) Checkpoint(context.Context, *Envelope) (*Envelope, error) {
+	return nil, status.Error(codes.Unimplemented, "method Checkpoint not implemented")
 }
 func (UnimplementedSessiondServer) mustEmbedUnimplementedSessiondServer() {}
 func (UnimplementedSessiondServer) testEmbeddedByValue()                  {}
@@ -342,6 +358,24 @@ func _Sessiond_MergePlan_Handler(srv interface{}, ctx context.Context, dec func(
 	return interceptor(ctx, in, info, handler)
 }
 
+func _Sessiond_Checkpoint_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(Envelope)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(SessiondServer).Checkpoint(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: Sessiond_Checkpoint_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(SessiondServer).Checkpoint(ctx, req.(*Envelope))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // Sessiond_ServiceDesc is the grpc.ServiceDesc for Sessiond service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -380,6 +414,10 @@ var Sessiond_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "MergePlan",
 			Handler:    _Sessiond_MergePlan_Handler,
+		},
+		{
+			MethodName: "Checkpoint",
+			Handler:    _Sessiond_Checkpoint_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

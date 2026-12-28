@@ -3,10 +3,11 @@ package cli
 import (
 	"context"
 	"fmt"
+	"io"
+	"os"
 	"time"
 
 	sessiondpb "eden/platform/internal/sessiond/pb"
-	"eden/platform/internal/virtax"
 	"eden/shared"
 )
 
@@ -32,7 +33,7 @@ func captureAndSeal(machine, why, label string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 
-	vx, err := virtax.NewFromEnv()
+	vx, err := openVirtax()
 	if err != nil {
 		return err
 	}
@@ -42,20 +43,27 @@ func captureAndSeal(machine, why, label string) error {
 	if err != nil {
 		return err
 	}
+	_, err = captureAndSealMachine(ctx, vx, machineID, why, label, os.Stdout)
+	return err
+}
+
+// captureAndSealMachine captures a Virtax point of machineID and seals it
+// through sessiond. It returns the sealed checkpoint and prints its ids.
+func captureAndSealMachine(ctx context.Context, vx vxClient, machineID, why, label string, out io.Writer) (shared.Checkpoint, error) {
 	pointName := fmt.Sprintf("eden-%s-%d", label, time.Now().Unix())
-	point, err := vx.CapturePoint(ctx, machineID, pointName)
+	pointID, err := vx.CapturePoint(ctx, machineID, pointName)
 	if err != nil {
-		return err
+		return shared.Checkpoint{}, err
 	}
 
 	var resp shared.SessionSealResponse
 	if err := callSessiond(ctx, vx, machineID, sessiondpb.Sessiond_Seal_FullMethodName, shared.SessionSealRequest{
-		PointID: point.GetId(),
+		PointID: pointID,
 		Why:     why,
 	}, &resp); err != nil {
-		return err
+		return shared.Checkpoint{}, err
 	}
-	fmt.Printf("checkpoint %s\ncommit     %s\npoint      %s\n",
+	fmt.Fprintf(out, "checkpoint %s\ncommit     %s\npoint      %s\n",
 		resp.Checkpoint.ID, resp.Checkpoint.CommitID, resp.Checkpoint.PointID)
-	return nil
+	return resp.Checkpoint, nil
 }

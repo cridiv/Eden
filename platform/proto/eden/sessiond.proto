@@ -18,4 +18,5 @@ service Sessiond {
   rpc History(Envelope) returns (Envelope);
   rpc Diff(Envelope) returns (Envelope);
   rpc MergePlan(Envelope) returns (Envelope);
+  rpc Checkpoint(Envelope) returns (Envelope);
 }

@@ -2,7 +2,7 @@
 
 Fork a [Virtax](https://virtax.dev/) machine, let agents or people work in each fork, then see what changed, merge the changes and verify the result.
 
-> **Status:** platform proof is working on a test Virtax 0.1.22 cluster. The `history/` HTTP server, merge engine and demo app are still in progress — see [Implementation status and contract sync](#implementation-status-and-contract-sync).
+> **Status:** platform proof is working on a test Virtax 0.1.22 cluster. The `history/` HTTP server, blob store and whoIs identity are in place; the diff/merge engine, Postgres capture and demo app are still in progress — see [Implementation status and contract sync](#implementation-status-and-contract-sync).
 
 `Eden` is the project name. The in-machine daemon is `virtax-sessiond`.
 
@@ -150,7 +150,7 @@ host service (the real `eden-history` server is Engineer 1's work):
   `CopyDisk`, `Fork`, `CallGuest` via `Inside/Call`).
 - **`virtax-sessiond`**: one gRPC server on Virtax's socket, serving
   `virtax.init.Guest` (`Configure`, `Hook`) and `eden.sessiond.Sessiond`
-  (`Status`, `Commit`, `Seal`, `Apply`, `RunTests`, `History`, `Diff`, `MergePlan`).
+  (`Status`, `Commit`, `Seal`, `Apply`, `RunTests`, `History`, `Diff`, `MergePlan`, `Checkpoint`).
   - config JSON per machine: `{"manifest":"/app/eden.yaml","history":"http://169.254.169.254","stateDir":"/var/lib/eden"}`
   - state in `<stateDir>/state.json`; staged blobs in `<stateDir>/pending/<checkpointId>/`
 - **Capture** (`platform/internal/capture`): walks manifest paths (skips `.git`
@@ -175,18 +175,33 @@ host service (the real `eden-history` server is Engineer 1's work):
   `diff <a> <b> [--stat] [--machine]`, `merge <a> <b> --into <name> [--dry-run] [--resolve ...]`.
   `sessiond.Apply` (files, lockfiles, packages, migrations, rows, services using the proposed G5 vocabulary)
   and `sessiond.RunTests` are implemented and unit-tested with a fake runner/history.
-  `eden merge` non-dry-run still stops after the plan until base-point lookup (G12) and the real history plan are wired.
+  `eden merge` is now a full orchestrator: `MergePlan` via sessiond → `sessiond.Checkpoint`
+  resolves `baseCheckpointId` to its Virtax point → fork base → `Apply` → `RunTests` →
+  capture and seal a checkpoint on the merged fork. A fork that fails to apply or pass tests
+  is kept and reported; nothing is checkpointed. Covered by `merge_test.go` with a fake
+  `vxClient`/sessiond (success order, dry-run, conflicts, missing point, apply/test/seal failures).
 - Tests: `go test ./...` passes for `capture`, `cli`, `sessiond` (including a
   fake-history Seal test and fork-baseline test). `shared/` and `history/` have
   no test files yet.
+
+### History (Engineer 1) — current tree
+
+`history/` now provides `history.Server` (HTTP API above), `BlobStore`
+(content-addressed files + SQLite metadata), whoIs caller identity (`RemoteAddr`
+IP → machineId, `IDENTITY_MISMATCH` on claimed mismatch), and the `historyd`
+daemon (`-listen`, `-data-dir`, `-whois-url`/`-whois-socket`/`-whois-token`,
+`-static-whois`). `POST /v1/diff` and `POST /v1/merge/plan` still return
+501 until `WithDiffFunc`/`WithMergePlanFunc` are wired to the merge engine.
 
 ### History HTTP API expected by `sessiond`
 
 | Call | Body / path | Response |
 | --- | --- | --- |
 | `POST /v1/blobs` | raw file bytes (`application/octet-stream`) | `shared.PutBlobResponse` (`sha256`, `size`) |
+| `GET /v1/blobs/{sha256}` | — | raw file bytes |
 | `POST /v1/commits` | `shared.CreateCommitRequest` | any 2xx |
 | `POST /v1/checkpoints` | `shared.CreateCheckpointRequest` | any 2xx |
+| `GET /v1/checkpoints/{id}` | — | `shared.Checkpoint` |
 | `GET /v1/lineage/{machineId}` | — | `shared.LineageResponse` |
 | `POST /v1/diff` | `shared.DiffRequest` | `shared.DiffResponse` |
 | `POST /v1/merge/plan` | `shared.MergePlanRequest` | `shared.MergePlan` |
@@ -208,7 +223,7 @@ These are the remaining shared-contract decisions; proposed shapes are what
 | **G10** | Tests from base/A/B for verify | Add `TestCommands []string` to `shared.MergePlan` (deduped test commands from base, A, B manifests), or tell us to use the merged manifest's `test` only. CLI passes them in `SessionRunTestsRequest.Commands`. | `sessiond.RunTests`; `eden merge` verify step |
 | **G13** | Service capture/restart semantics | Capture emits `added`/`removed`/`updated` from `eden.yaml` diffs (specs on added/updated, before on removed). `restarted` will be emitted when the spec is unchanged but the observed process instance changed; to do that, confirm `sessiond` owns starting/restarting declared services (logs under `<stateDir>/logs/<service>.log`, pid/start tracked in state). | Service merge/Apply; fixture parity |
 | **G14** | `Commit.Tests` source | `sessiond` stores the last `RunTests` result in state and writes it on the next commit/checkpoint; `unknown` until tests run. No test run inside `before-capture` (5 s budget). Confirm. | Commit records; failed-test handling |
-| **G12** | `eden fork base` currently needs a Virtax point id (`pnt_...`) because a `cp_...` → `pointId` lookup is not in shared | Add `GET /v1/checkpoints/{id}` or accept point ids in the CLI until we add a lookup. (`eden checkpoint`/`commit` print both `cp_...` and `pnt_...`.) | README CLI sample `eden fork base agent-a` |
+| **G12** | `eden fork base` currently needs a Virtax point id (`pnt_...`) because a `cp_...` → `pointId` lookup is not in shared | **Resolved for merge:** history now serves `GET /v1/checkpoints/{id}` (returns the checkpoint including `pointId`), and `sessiond.Checkpoint` proxies it, so `eden merge` resolves `baseCheckpointId` → point. `eden fork cp_...` can use the same proxy when given a running machine context. (`eden checkpoint`/`commit` print both `cp_...` and `pnt_...`.) | README CLI sample `eden fork base agent-a` (still needs point id) |
 
 ## What gets tracked
 

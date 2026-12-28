@@ -57,6 +57,15 @@ func (h *historyClient) Lineage(ctx context.Context, machineID string) (shared.L
 	return out, nil
 }
 
+func (h *historyClient) GetCheckpoint(ctx context.Context, checkpointID string) (shared.Checkpoint, error) {
+	var out shared.Checkpoint
+	path := "/v1/checkpoints/" + url.PathEscape(checkpointID)
+	if err := h.do(ctx, http.MethodGet, path, nil, "", &out); err != nil {
+		return shared.Checkpoint{}, err
+	}
+	return out, nil
+}
+
 func (h *historyClient) GetBlob(ctx context.Context, sha string) ([]byte, error) {
 	if h.baseURL == "" {
 		return nil, fmt.Errorf("history URL is not configured")

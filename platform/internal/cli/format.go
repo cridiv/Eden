@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 
 	"eden/shared"
 )
@@ -50,8 +51,8 @@ func changeCounts(cs shared.ChangeSet) string {
 		len(cs.Files), len(cs.Packages), len(cs.Lockfiles), len(cs.Database.Migrations), len(cs.Services))
 }
 
-func printConflicts(conflicts []shared.Conflict) {
+func printConflicts(w io.Writer, conflicts []shared.Conflict) {
 	for _, c := range conflicts {
-		fmt.Printf("\t%s  %s  %s\n", c.ID, c.Kind, c.Target)
+		fmt.Fprintf(w, "\t%s  %s  %s\n", c.ID, c.Kind, c.Target)
 	}
 }

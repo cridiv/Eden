@@ -423,6 +423,29 @@ func (s *Server) MergePlan(ctx context.Context, env *sessiondpb.Envelope) (*sess
 	return encodeEnvelope(plan)
 }
 
+// Checkpoint proxies a checkpoint lookup through sessiond so the CLI can
+// resolve a merge plan's base checkpoint to its Virtax point.
+func (s *Server) Checkpoint(ctx context.Context, env *sessiondpb.Envelope) (*sessiondpb.Envelope, error) {
+	var req shared.SessionCheckpointRequest
+	if err := decodeEnvelope(env, &req); err != nil {
+		return nil, err
+	}
+	if req.CheckpointID == "" {
+		return nil, status.Error(codes.InvalidArgument, "checkpoint: checkpointId is required")
+	}
+	s.mu.Lock()
+	historyURL := s.cfg.History
+	s.mu.Unlock()
+	if historyURL == "" {
+		return nil, status.Error(codes.FailedPrecondition, "checkpoint: history URL is not configured")
+	}
+	cp, err := newHistoryClient(historyURL).GetCheckpoint(ctx, req.CheckpointID)
+	if err != nil {
+		return nil, status.Errorf(codes.Unavailable, "checkpoint: %v", err)
+	}
+	return encodeEnvelope(shared.SessionCheckpointResponse{Checkpoint: cp})
+}
+
 func encodeEnvelope(v any) (*sessiondpb.Envelope, error) {
 	data, err := json.Marshal(v)
 	if err != nil {

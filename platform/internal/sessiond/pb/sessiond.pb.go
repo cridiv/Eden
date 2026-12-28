@@ -74,7 +74,7 @@ const file_eden_sessiond_proto_rawDesc = "" +
 	"\n" +
 	"\x13eden/sessiond.proto\x12\reden.sessiond\"\x1e\n" +
 	"\bEnvelope\x12\x12\n" +
-	"\x04json\x18\x01 \x01(\fR\x04json2\xeb\x03\n" +
+	"\x04json\x18\x01 \x01(\fR\x04json2\xab\x04\n" +
 	"\bSessiond\x12:\n" +
 	"\x06Status\x12\x17.eden.sessiond.Envelope\x1a\x17.eden.sessiond.Envelope\x12:\n" +
 	"\x06Commit\x12\x17.eden.sessiond.Envelope\x1a\x17.eden.sessiond.Envelope\x128\n" +
@@ -83,7 +83,9 @@ const file_eden_sessiond_proto_rawDesc = "" +
 	"\bRunTests\x12\x17.eden.sessiond.Envelope\x1a\x17.eden.sessiond.Envelope\x12;\n" +
 	"\aHistory\x12\x17.eden.sessiond.Envelope\x1a\x17.eden.sessiond.Envelope\x128\n" +
 	"\x04Diff\x12\x17.eden.sessiond.Envelope\x1a\x17.eden.sessiond.Envelope\x12=\n" +
-	"\tMergePlan\x12\x17.eden.sessiond.Envelope\x1a\x17.eden.sessiond.Envelopeb\x06proto3"
+	"\tMergePlan\x12\x17.eden.sessiond.Envelope\x1a\x17.eden.sessiond.Envelope\x12>\n" +
+	"\n" +
+	"Checkpoint\x12\x17.eden.sessiond.Envelope\x1a\x17.eden.sessiond.Envelopeb\x06proto3"
 
 var (
 	file_eden_sessiond_proto_rawDescOnce sync.Once
@@ -110,16 +112,18 @@ var file_eden_sessiond_proto_depIdxs = []int32{
 	0, // 5: eden.sessiond.Sessiond.History:input_type -> eden.sessiond.Envelope
 	0, // 6: eden.sessiond.Sessiond.Diff:input_type -> eden.sessiond.Envelope
 	0, // 7: eden.sessiond.Sessiond.MergePlan:input_type -> eden.sessiond.Envelope
-	0, // 8: eden.sessiond.Sessiond.Status:output_type -> eden.sessiond.Envelope
-	0, // 9: eden.sessiond.Sessiond.Commit:output_type -> eden.sessiond.Envelope
-	0, // 10: eden.sessiond.Sessiond.Seal:output_type -> eden.sessiond.Envelope
-	0, // 11: eden.sessiond.Sessiond.Apply:output_type -> eden.sessiond.Envelope
-	0, // 12: eden.sessiond.Sessiond.RunTests:output_type -> eden.sessiond.Envelope
-	0, // 13: eden.sessiond.Sessiond.History:output_type -> eden.sessiond.Envelope
-	0, // 14: eden.sessiond.Sessiond.Diff:output_type -> eden.sessiond.Envelope
-	0, // 15: eden.sessiond.Sessiond.MergePlan:output_type -> eden.sessiond.Envelope
-	8, // [8:16] is the sub-list for method output_type
-	0, // [0:8] is the sub-list for method input_type
+	0, // 8: eden.sessiond.Sessiond.Checkpoint:input_type -> eden.sessiond.Envelope
+	0, // 9: eden.sessiond.Sessiond.Status:output_type -> eden.sessiond.Envelope
+	0, // 10: eden.sessiond.Sessiond.Commit:output_type -> eden.sessiond.Envelope
+	0, // 11: eden.sessiond.Sessiond.Seal:output_type -> eden.sessiond.Envelope
+	0, // 12: eden.sessiond.Sessiond.Apply:output_type -> eden.sessiond.Envelope
+	0, // 13: eden.sessiond.Sessiond.RunTests:output_type -> eden.sessiond.Envelope
+	0, // 14: eden.sessiond.Sessiond.History:output_type -> eden.sessiond.Envelope
+	0, // 15: eden.sessiond.Sessiond.Diff:output_type -> eden.sessiond.Envelope
+	0, // 16: eden.sessiond.Sessiond.MergePlan:output_type -> eden.sessiond.Envelope
+	0, // 17: eden.sessiond.Sessiond.Checkpoint:output_type -> eden.sessiond.Envelope
+	9, // [9:18] is the sub-list for method output_type
+	0, // [0:9] is the sub-list for method input_type
 	0, // [0:0] is the sub-list for extension type_name
 	0, // [0:0] is the sub-list for extension extendee
 	0, // [0:0] is the sub-list for field type_name

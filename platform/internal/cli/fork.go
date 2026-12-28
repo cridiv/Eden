@@ -5,8 +5,6 @@ import (
 	"fmt"
 	"strings"
 	"time"
-
-	"eden/platform/internal/virtax"
 )
 
 const forkUsage = "usage: eden fork <point> <name>"
@@ -27,7 +25,7 @@ func runFork(args []string) error {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Minute)
 	defer cancel()
-	vx, err := virtax.NewFromEnv()
+	vx, err := openVirtax()
 	if err != nil {
 		return err
 	}

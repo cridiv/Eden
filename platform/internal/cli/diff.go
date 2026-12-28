@@ -3,11 +3,11 @@ package cli
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
 	sessiondpb "eden/platform/internal/sessiond/pb"
-	"eden/platform/internal/virtax"
 	"eden/shared"
 )
 
@@ -48,7 +48,7 @@ func runDiff(args []string) error {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	vx, err := virtax.NewFromEnv()
+	vx, err := openVirtax()
 	if err != nil {
 		return err
 	}
@@ -103,7 +103,7 @@ func runDiff(args []string) error {
 		fmt.Println("conflicts: none")
 	} else {
 		fmt.Println("conflicts:")
-		printConflicts(resp.Conflicts)
+		printConflicts(os.Stdout, resp.Conflicts)
 	}
 	return nil
 }

@@ -1,0 +1,457 @@
+package cli
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"reflect"
+	"strings"
+	"testing"
+
+	"google.golang.org/protobuf/proto"
+
+	sessiondpb "eden/platform/internal/sessiond/pb"
+	"eden/shared"
+)
+
+type fakeVx struct {
+	machines    map[string]string
+	calls       []string
+	captureName string
+	forkID      string
+	forkErr     error
+	pointID     string
+	captureErr  error
+	closed      bool
+}
+
+func (f *fakeVx) ResolveMachine(_ context.Context, nameOrID string) (string, error) {
+	id, ok := f.machines[nameOrID]
+	if !ok {
+		return "", fmt.Errorf("unknown machine %q", nameOrID)
+	}
+	return id, nil
+}
+
+func (f *fakeVx) CapturePoint(_ context.Context, machineID, name string) (string, error) {
+	f.calls = append(f.calls, "capture:"+machineID)
+	f.captureName = name
+	if f.captureErr != nil {
+		return "", f.captureErr
+	}
+	return f.pointID, nil
+}
+
+func (f *fakeVx) Fork(_ context.Context, pointID, name string) (string, error) {
+	f.calls = append(f.calls, fmt.Sprintf("fork:%s:%s", pointID, name))
+	if f.forkErr != nil {
+		return f.forkID, f.forkErr
+	}
+	return f.forkID, nil
+}
+
+func (f *fakeVx) Close() error {
+	f.closed = true
+	return nil
+}
+
+type mergeFake struct {
+	*fakeVx
+
+	plan      shared.MergePlan
+	planErr   error
+	basePoint string
+	cpErr     error
+	apply     shared.SessionApplyResponse
+	applyErr  error
+	tests     shared.SessionRunTestsResponse
+	testsErr  error
+	seal      shared.Checkpoint
+	sealErr   error
+	requests  map[string][]byte
+}
+
+func newMergeFake() *mergeFake {
+	f := &mergeFake{
+		fakeVx: &fakeVx{
+			machines: map[string]string{
+				"fork-a": "mch_a",
+				"fork-b": "mch_b",
+				"merged": "mch_merged",
+			},
+			forkID:  "mch_merged",
+			pointID: "pnt_merged",
+		},
+		plan: shared.MergePlan{
+			BaseCheckpointID: "cp_base",
+			ForkA:            "mch_a",
+			ForkB:            "mch_b",
+			Actions:          []shared.MergeAction{{Kind: "write_file", Target: "/app/src/checkout.js"}},
+			ServicesToRestart: []string{
+				"api",
+			},
+		},
+		basePoint: "pnt_base",
+		apply:     shared.SessionApplyResponse{Applied: true, RestartedServices: []string{"api"}},
+		tests:     shared.SessionRunTestsResponse{Status: shared.TestPassed, Output: "$ npm test\nok\n"},
+		requests:  map[string][]byte{},
+	}
+	return f
+}
+
+func (f *mergeFake) CallGuest(_ context.Context, machineID, _ string, method string, payload []byte) ([]byte, error) {
+	f.calls = append(f.calls, fmt.Sprintf("sessiond:%s@%s", method, machineID))
+	var env sessiondpb.Envelope
+	if err := proto.Unmarshal(payload, &env); err != nil {
+		return nil, err
+	}
+	f.requests[method] = env.GetJson()
+
+	var (
+		resp any
+		err  error
+	)
+	switch method {
+	case sessiondpb.Sessiond_MergePlan_FullMethodName:
+		if f.planErr != nil {
+			return nil, f.planErr
+		}
+		resp = f.plan
+	case sessiondpb.Sessiond_Checkpoint_FullMethodName:
+		if f.cpErr != nil {
+			return nil, f.cpErr
+		}
+		var req shared.SessionCheckpointRequest
+		if err := json.Unmarshal(env.GetJson(), &req); err != nil {
+			return nil, err
+		}
+		resp = shared.SessionCheckpointResponse{Checkpoint: shared.Checkpoint{
+			ID:        req.CheckpointID,
+			CommitID:  "c_base",
+			MachineID: "mch_base",
+			PointID:   f.basePoint,
+			Complete:  true,
+		}}
+	case sessiondpb.Sessiond_Apply_FullMethodName:
+		if f.applyErr != nil {
+			return nil, f.applyErr
+		}
+		resp = f.apply
+	case sessiondpb.Sessiond_RunTests_FullMethodName:
+		if f.testsErr != nil {
+			return nil, f.testsErr
+		}
+		resp = f.tests
+	case sessiondpb.Sessiond_Seal_FullMethodName:
+		if f.sealErr != nil {
+			return nil, f.sealErr
+		}
+		var req shared.SessionSealRequest
+		if err := json.Unmarshal(env.GetJson(), &req); err != nil {
+			return nil, err
+		}
+		cp := f.seal
+		if cp.ID == "" {
+			cp = shared.Checkpoint{
+				ID:        "cp_merged",
+				CommitID:  "c_merged",
+				MachineID: machineID,
+				PointID:   req.PointID,
+				Complete:  true,
+			}
+		}
+		resp = shared.SessionSealResponse{Checkpoint: cp}
+	default:
+		err = fmt.Errorf("fake: unexpected sessiond method %s", method)
+	}
+	if err != nil {
+		return nil, err
+	}
+	data, err := json.Marshal(resp)
+	if err != nil {
+		return nil, err
+	}
+	return proto.Marshal(&sessiondpb.Envelope{Json: data})
+}
+
+func sessiondCall(method, machineID string) string {
+	return fmt.Sprintf("sessiond:%s@%s", method, machineID)
+}
+
+func assertCalls(t *testing.T, got, want []string) {
+	t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("calls mismatch:\n got: %v\nwant: %v", got, want)
+	}
+}
+
+func defaultMergeOptions() mergeOptions {
+	return mergeOptions{RefA: "fork-a", RefB: "fork-b", Into: "merged"}
+}
+
+func TestMergeFlowSuccess(t *testing.T) {
+	f := newMergeFake()
+	var out bytes.Buffer
+
+	if err := mergeFlow(context.Background(), f, defaultMergeOptions(), &out); err != nil {
+		t.Fatalf("mergeFlow: %v", err)
+	}
+
+	wantCalls := []string{
+		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
+		"fork:pnt_base:merged",
+		sessiondCall(sessiondpb.Sessiond_Apply_FullMethodName, "mch_merged"),
+		sessiondCall(sessiondpb.Sessiond_RunTests_FullMethodName, "mch_merged"),
+		"capture:mch_merged",
+		sessiondCall(sessiondpb.Sessiond_Seal_FullMethodName, "mch_merged"),
+	}
+	assertCalls(t, f.calls, wantCalls)
+	if !strings.HasPrefix(f.captureName, "eden-merge-") {
+		t.Fatalf("capture point name = %q", f.captureName)
+	}
+
+	var cpReq shared.SessionCheckpointRequest
+	if err := json.Unmarshal(f.requests[sessiondpb.Sessiond_Checkpoint_FullMethodName], &cpReq); err != nil {
+		t.Fatalf("decode checkpoint request: %v", err)
+	}
+	if cpReq.CheckpointID != "cp_base" {
+		t.Fatalf("checkpoint request = %+v", cpReq)
+	}
+
+	var applyReq shared.SessionApplyRequest
+	if err := json.Unmarshal(f.requests[sessiondpb.Sessiond_Apply_FullMethodName], &applyReq); err != nil {
+		t.Fatalf("decode apply request: %v", err)
+	}
+	if len(applyReq.Plan.Actions) != 1 || applyReq.Plan.Actions[0].Kind != "write_file" || applyReq.Plan.Actions[0].Target != "/app/src/checkout.js" {
+		t.Fatalf("apply plan = %+v", applyReq.Plan)
+	}
+	if applyReq.Plan.BaseCheckpointID != "cp_base" {
+		t.Fatalf("apply plan base = %q", applyReq.Plan.BaseCheckpointID)
+	}
+
+	var sealReq shared.SessionSealRequest
+	if err := json.Unmarshal(f.requests[sessiondpb.Sessiond_Seal_FullMethodName], &sealReq); err != nil {
+		t.Fatalf("decode seal request: %v", err)
+	}
+	if sealReq.PointID != "pnt_merged" {
+		t.Fatalf("seal pointId = %q", sealReq.PointID)
+	}
+	if !strings.Contains(sealReq.Why, "merge fork-a and fork-b into merged") {
+		t.Fatalf("seal why = %q", sealReq.Why)
+	}
+
+	text := out.String()
+	for _, want := range []string{
+		"base checkpoint cp_base",
+		"actions: 1",
+		"forked merged as mch_merged",
+		"checkpoint cp_merged",
+		"commit     c_merged",
+		"point      pnt_merged",
+		"merged fork-a and fork-b into merged (mch_merged)",
+	} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("output missing %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestMergeFlowDryRunDoesNotFork(t *testing.T) {
+	f := newMergeFake()
+	opts := defaultMergeOptions()
+	opts.DryRun = true
+	var out bytes.Buffer
+
+	if err := mergeFlow(context.Background(), f, opts, &out); err != nil {
+		t.Fatalf("mergeFlow dry-run: %v", err)
+	}
+	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
+	})
+	if !strings.Contains(out.String(), "actions: 1") {
+		t.Fatalf("output = %q", out.String())
+	}
+}
+
+func TestMergeFlowUnresolvedConflicts(t *testing.T) {
+	f := newMergeFake()
+	f.plan.Conflicts = []shared.Conflict{{
+		ID:     "cf-file-1",
+		Kind:   shared.ConflictFile,
+		Target: "src/checkout.js",
+	}}
+	var out bytes.Buffer
+
+	err := mergeFlow(context.Background(), f, defaultMergeOptions(), &out)
+	if err == nil || !strings.Contains(err.Error(), "conflict") {
+		t.Fatalf("err = %v, want conflict error", err)
+	}
+	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
+	})
+	if !strings.Contains(out.String(), "cf-file-1") {
+		t.Fatalf("output missing conflict id: %s", out.String())
+	}
+}
+
+func TestMergeFlowResolutionsAreSent(t *testing.T) {
+	f := newMergeFake()
+	opts := defaultMergeOptions()
+	opts.Resolutions = []shared.ConflictResolution{{ConflictID: "cf-file-1", Choice: "a"}}
+	var out bytes.Buffer
+
+	if err := mergeFlow(context.Background(), f, opts, &out); err != nil {
+		t.Fatalf("mergeFlow: %v", err)
+	}
+	var planReq shared.MergePlanRequest
+	if err := json.Unmarshal(f.requests[sessiondpb.Sessiond_MergePlan_FullMethodName], &planReq); err != nil {
+		t.Fatalf("decode merge plan request: %v", err)
+	}
+	if planReq.ForkA != "mch_a" || planReq.ForkB != "mch_b" || len(planReq.Resolutions) != 1 || planReq.Resolutions[0].ConflictID != "cf-file-1" {
+		t.Fatalf("merge plan request = %+v", planReq)
+	}
+}
+
+func TestMergeFlowBaseCheckpointWithoutPoint(t *testing.T) {
+	f := newMergeFake()
+	f.basePoint = ""
+	var out bytes.Buffer
+
+	err := mergeFlow(context.Background(), f, defaultMergeOptions(), &out)
+	if err == nil || !strings.Contains(err.Error(), "no Virtax point") {
+		t.Fatalf("err = %v, want missing point error", err)
+	}
+	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
+	})
+}
+
+func TestMergeFlowCheckpointLookupError(t *testing.T) {
+	f := newMergeFake()
+	f.cpErr = errors.New("unavailable: checkpoint not found")
+	var out bytes.Buffer
+
+	err := mergeFlow(context.Background(), f, defaultMergeOptions(), &out)
+	if err == nil || !strings.Contains(err.Error(), "checkpoint not found") {
+		t.Fatalf("err = %v", err)
+	}
+	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
+	})
+}
+
+func TestMergeFlowForkError(t *testing.T) {
+	f := newMergeFake()
+	f.forkID = ""
+	f.forkErr = errors.New("out of disk")
+	var out bytes.Buffer
+
+	err := mergeFlow(context.Background(), f, defaultMergeOptions(), &out)
+	if err == nil || !strings.Contains(err.Error(), "fork from base checkpoint cp_base") || !strings.Contains(err.Error(), "out of disk") {
+		t.Fatalf("err = %v", err)
+	}
+	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
+		"fork:pnt_base:merged",
+	})
+}
+
+func TestMergeFlowApplyFailureKeepsFork(t *testing.T) {
+	f := newMergeFake()
+	f.apply = shared.SessionApplyResponse{Applied: false, Error: "write_file /app/src/checkout.js: get blob: not found"}
+	var out bytes.Buffer
+
+	err := mergeFlow(context.Background(), f, defaultMergeOptions(), &out)
+	if err == nil || !strings.Contains(err.Error(), "apply failed") || !strings.Contains(err.Error(), "mch_merged") || !strings.Contains(err.Error(), "not found") {
+		t.Fatalf("err = %v", err)
+	}
+	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
+		"fork:pnt_base:merged",
+		sessiondCall(sessiondpb.Sessiond_Apply_FullMethodName, "mch_merged"),
+	})
+}
+
+func TestMergeFlowApplyRPCErrorKeepsFork(t *testing.T) {
+	f := newMergeFake()
+	f.applyErr = errors.New("output: sessiond unavailable")
+	var out bytes.Buffer
+
+	err := mergeFlow(context.Background(), f, defaultMergeOptions(), &out)
+	if err == nil || !strings.Contains(err.Error(), "apply on fork mch_merged") || !strings.Contains(err.Error(), "kept for inspection") {
+		t.Fatalf("err = %v", err)
+	}
+	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
+		"fork:pnt_base:merged",
+		sessiondCall(sessiondpb.Sessiond_Apply_FullMethodName, "mch_merged"),
+	})
+}
+
+func TestMergeFlowTestsFailedKeepsFork(t *testing.T) {
+	f := newMergeFake()
+	f.tests = shared.SessionRunTestsResponse{
+		Status: shared.TestFailed,
+		Output: "$ npm test\n1 failing\n",
+	}
+	var out bytes.Buffer
+
+	err := mergeFlow(context.Background(), f, defaultMergeOptions(), &out)
+	if err == nil || !strings.Contains(err.Error(), "tests failed on fork mch_merged") {
+		t.Fatalf("err = %v", err)
+	}
+	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
+		"fork:pnt_base:merged",
+		sessiondCall(sessiondpb.Sessiond_Apply_FullMethodName, "mch_merged"),
+		sessiondCall(sessiondpb.Sessiond_RunTests_FullMethodName, "mch_merged"),
+	})
+	if !strings.Contains(out.String(), "1 failing") {
+		t.Fatalf("output missing test output: %s", out.String())
+	}
+}
+
+func TestMergeFlowSealFailureKeepsFork(t *testing.T) {
+	f := newMergeFake()
+	f.sealErr = errors.New("unavailable: history down")
+	var out bytes.Buffer
+
+	err := mergeFlow(context.Background(), f, defaultMergeOptions(), &out)
+	if err == nil || !strings.Contains(err.Error(), "checkpoint on fork mch_merged") {
+		t.Fatalf("err = %v", err)
+	}
+	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
+		"fork:pnt_base:merged",
+		sessiondCall(sessiondpb.Sessiond_Apply_FullMethodName, "mch_merged"),
+		sessiondCall(sessiondpb.Sessiond_RunTests_FullMethodName, "mch_merged"),
+		"capture:mch_merged",
+		sessiondCall(sessiondpb.Sessiond_Seal_FullMethodName, "mch_merged"),
+	})
+}
+
+func TestParseMergeArgs(t *testing.T) {
+	opts, err := parseMergeArgs([]string{"fork-a", "fork-b", "--into", "merged", "--dry-run", "--resolve", "cf-file-1=b", "--machine=fork-c"})
+	if err != nil {
+		t.Fatalf("parseMergeArgs: %v", err)
+	}
+	if opts.RefA != "fork-a" || opts.RefB != "fork-b" || opts.Into != "merged" || !opts.DryRun || opts.ProxyRef != "fork-c" {
+		t.Fatalf("opts = %+v", opts)
+	}
+	if len(opts.Resolutions) != 1 || opts.Resolutions[0].ConflictID != "cf-file-1" || opts.Resolutions[0].Choice != "b" {
+		t.Fatalf("resolutions = %+v", opts.Resolutions)
+	}
+	if _, err := parseMergeArgs([]string{"fork-a", "fork-b"}); err == nil {
+		t.Fatal("expected usage error without --into")
+	}
+}

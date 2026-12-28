@@ -10,6 +10,56 @@ import (
 	"eden/shared"
 )
 
+func TestCheckpointProxy(t *testing.T) {
+	wantCP := shared.Checkpoint{
+		ID:        "cp_base",
+		CommitID:  "c_base",
+		MachineID: "mch_base",
+		PointID:   "pnt_base",
+		Complete:  true,
+	}
+	var gotPath string
+
+	history := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		if r.URL.Path != "/v1/checkpoints/cp_base" {
+			w.WriteHeader(http.StatusNotFound)
+			_ = json.NewEncoder(w).Encode(shared.APIError{Code: shared.ErrCodeNotFound, Message: "checkpoint not found"})
+			return
+		}
+		_ = json.NewEncoder(w).Encode(wantCP)
+	}))
+	defer history.Close()
+
+	srv := NewServer()
+	srv.cfg.History = history.URL
+
+	reqEnv, err := encodeEnvelope(shared.SessionCheckpointRequest{CheckpointID: "cp_base"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	respEnv, err := srv.Checkpoint(context.Background(), reqEnv)
+	if err != nil {
+		t.Fatalf("Checkpoint: %v", err)
+	}
+	var resp shared.SessionCheckpointResponse
+	if err := json.Unmarshal(respEnv.GetJson(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if gotPath != "/v1/checkpoints/cp_base" {
+		t.Fatalf("history path = %q", gotPath)
+	}
+	if resp.Checkpoint.ID != wantCP.ID || resp.Checkpoint.PointID != wantCP.PointID || resp.Checkpoint.MachineID != wantCP.MachineID {
+		t.Fatalf("checkpoint = %+v", resp.Checkpoint)
+	}
+
+	// A missing checkpoint ID is rejected before calling history.
+	emptyEnv, _ := encodeEnvelope(shared.SessionCheckpointRequest{})
+	if _, err := srv.Checkpoint(context.Background(), emptyEnv); err == nil {
+		t.Fatal("expected error for empty checkpointId")
+	}
+}
+
 func TestDiffAndMergePlanProxy(t *testing.T) {
 	wantDiff := shared.DiffResponse{BaseCheckpointID: "cp-base"}
 	wantPlan := shared.MergePlan{

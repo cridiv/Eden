@@ -130,6 +130,17 @@ type SessionRunTestsResponse struct {
 	Output string     `json:"output"`
 }
 
+// SessionCheckpointRequest is sent to sessiond Checkpoint to resolve a
+// checkpoint id (such as a merge plan's base checkpoint) to its Virtax point.
+type SessionCheckpointRequest struct {
+	CheckpointID string `json:"checkpointId"`
+}
+
+// SessionCheckpointResponse is returned by sessiond Checkpoint.
+type SessionCheckpointResponse struct {
+	Checkpoint Checkpoint `json:"checkpoint"`
+}
+
 // SessionHistoryRequest is sent to sessiond History so the CLI can read history via a running VM.
 type SessionHistoryRequest struct {
 	MachineID string `json:"machineId"`

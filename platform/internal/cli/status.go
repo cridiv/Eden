@@ -6,7 +6,6 @@ import (
 	"time"
 
 	sessiondpb "eden/platform/internal/sessiond/pb"
-	"eden/platform/internal/virtax"
 	"eden/shared"
 )
 
@@ -24,7 +23,7 @@ func runStatus(args []string) error {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
-	vx, err := virtax.NewFromEnv()
+	vx, err := openVirtax()
 	if err != nil {
 		return err
 	}
