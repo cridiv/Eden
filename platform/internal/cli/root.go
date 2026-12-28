@@ -12,7 +12,8 @@ commands:
   fork <point|cp_id> <name> [--machine <proxy>]  fork a machine from a point or checkpoint
   log <machine> [--oneline] [--json]         show checkpoint history
   diff <a> <b> [--stat] [--machine <name>]   compare two forks
-  merge <a> <b> --into <name> [--dry-run]    merge two forks into a new fork
+  merge <a> <b> --into <name> [--dry-run] [--ignore-untracked]
+                                             merge two forks into a new fork
 `
 
 // Run dispatches an eden subcommand.

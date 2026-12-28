@@ -70,8 +70,11 @@ type mergeFake struct {
 	testsErr  error
 	seal      shared.Checkpoint
 	sealErr   error
+	statuses  map[string]shared.SessionStatusResponse
 	requests  map[string][]byte
 }
+
+func ptrString(s string) *string { return &s }
 
 func newMergeFake() *mergeFake {
 	f := &mergeFake{
@@ -96,6 +99,7 @@ func newMergeFake() *mergeFake {
 		basePoint: "pnt_base",
 		apply:     shared.SessionApplyResponse{Applied: true, RestartedServices: []string{"api"}},
 		tests:     shared.SessionRunTestsResponse{Status: shared.TestPassed, Output: "$ npm test\nok\n"},
+		statuses:  map[string]shared.SessionStatusResponse{},
 		requests:  map[string][]byte{},
 	}
 	return f
@@ -114,6 +118,12 @@ func (f *mergeFake) CallGuest(_ context.Context, machineID, _ string, method str
 		err  error
 	)
 	switch method {
+	case sessiondpb.Sessiond_Status_FullMethodName:
+		if st, ok := f.statuses[machineID]; ok {
+			resp = st
+		} else {
+			resp = shared.SessionStatusResponse{MachineID: machineID}
+		}
 	case sessiondpb.Sessiond_MergePlan_FullMethodName:
 		if f.planErr != nil {
 			return nil, f.planErr
@@ -200,6 +210,8 @@ func TestMergeFlowSuccess(t *testing.T) {
 	}
 
 	wantCalls := []string{
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_b"),
 		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
 		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
 		"fork:pnt_base:merged",
@@ -269,6 +281,8 @@ func TestMergeFlowDryRunDoesNotFork(t *testing.T) {
 		t.Fatalf("mergeFlow dry-run: %v", err)
 	}
 	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_b"),
 		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
 	})
 	if !strings.Contains(out.String(), "actions: 1") {
@@ -290,6 +304,8 @@ func TestMergeFlowUnresolvedConflicts(t *testing.T) {
 		t.Fatalf("err = %v, want conflict error", err)
 	}
 	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_b"),
 		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
 	})
 	if !strings.Contains(out.String(), "cf-file-1") {
@@ -325,6 +341,8 @@ func TestMergeFlowBaseCheckpointWithoutPoint(t *testing.T) {
 		t.Fatalf("err = %v, want missing point error", err)
 	}
 	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_b"),
 		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
 		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
 	})
@@ -340,6 +358,8 @@ func TestMergeFlowCheckpointLookupError(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_b"),
 		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
 		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
 	})
@@ -356,6 +376,8 @@ func TestMergeFlowForkError(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_b"),
 		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
 		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
 		"fork:pnt_base:merged",
@@ -372,6 +394,8 @@ func TestMergeFlowApplyFailureKeepsFork(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_b"),
 		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
 		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
 		"fork:pnt_base:merged",
@@ -389,6 +413,8 @@ func TestMergeFlowApplyRPCErrorKeepsFork(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_b"),
 		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
 		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
 		"fork:pnt_base:merged",
@@ -409,6 +435,8 @@ func TestMergeFlowTestsFailedKeepsFork(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_b"),
 		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
 		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
 		"fork:pnt_base:merged",
@@ -430,6 +458,8 @@ func TestMergeFlowSealFailureKeepsFork(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_b"),
 		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
 		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
 		"fork:pnt_base:merged",
@@ -440,12 +470,163 @@ func TestMergeFlowSealFailureKeepsFork(t *testing.T) {
 	})
 }
 
+func TestMergeFlowSendsUntrackedChanges(t *testing.T) {
+	f := newMergeFake()
+	before, after := "aaa", "bbb"
+	versionBefore, versionAfter := "1.0.0", "2.0.0"
+	f.statuses["mch_a"] = shared.SessionStatusResponse{
+		MachineID:        "mch_a",
+		LastCheckpointID: ptrString("cp_a1"),
+		PendingChanges: shared.ChangeSet{
+			Files: []shared.FileChange{
+				{Path: "src/new.js", After: &after},
+				{Path: "src/checkout.js", Before: &before, After: &after},
+				{Path: "src/old.js", Before: &before},
+			},
+			Packages:  []shared.PackageChange{{Manager: "npm", Name: "nodemailer", Before: &versionBefore, After: &versionAfter}},
+			Lockfiles: []shared.LockfileChange{{Path: "package-lock.json", Before: &before, After: &after}},
+			Database: shared.DatabaseChanges{
+				Migrations: []shared.MigrationChange{{Path: "migrations/004_retry.sql", Hash: "h", OrderKey: "004_retry.sql"}},
+				Rows:       []shared.RowChange{{Table: "orders", PK: map[string]any{"id": 1}, Op: shared.RowOpUpdate}},
+			},
+			Services: []shared.ServiceChange{{Name: "worker", Action: shared.ServiceAdded}},
+		},
+	}
+	var out bytes.Buffer
+
+	if err := mergeFlow(context.Background(), f, defaultMergeOptions(), &out); err != nil {
+		t.Fatalf("mergeFlow: %v", err)
+	}
+	var req shared.MergePlanRequest
+	if err := json.Unmarshal(f.requests[sessiondpb.Sessiond_MergePlan_FullMethodName], &req); err != nil {
+		t.Fatalf("decode merge plan request: %v", err)
+	}
+	if req.ForkA != "mch_a" || req.ForkB != "mch_b" {
+		t.Fatalf("forks = %q, %q", req.ForkA, req.ForkB)
+	}
+	if req.IgnoreUntracked {
+		t.Fatalf("IgnoreUntracked = true, want false")
+	}
+	if len(req.UntrackedB) != 0 {
+		t.Fatalf("UntrackedB = %+v, want empty", req.UntrackedB)
+	}
+	got := map[string]shared.UntrackedItem{}
+	for _, item := range req.UntrackedA {
+		if item.MachineID != "mch_a" {
+			t.Fatalf("untracked item machine = %q", item.MachineID)
+		}
+		got[item.Kind+":"+item.Target] = item
+	}
+	want := map[string]string{
+		"file:src/new.js":                    "added",
+		"file:src/checkout.js":               "modified",
+		"file:src/old.js":                    "deleted",
+		"package:npm:nodemailer":             "1.0.0 -> 2.0.0",
+		"lockfile:package-lock.json":         "modified",
+		"migration:migrations/004_retry.sql": "004_retry.sql",
+		"row:orders":                         "update",
+		"service:worker":                     "added",
+	}
+	if len(req.UntrackedA) != len(want) {
+		t.Fatalf("UntrackedA = %+v, want %d items", req.UntrackedA, len(want))
+	}
+	for key, detail := range want {
+		item, ok := got[key]
+		if !ok {
+			t.Fatalf("missing untracked item %q in %+v", key, req.UntrackedA)
+		}
+		if item.Detail != detail {
+			t.Fatalf("item %q detail = %q, want %q", key, item.Detail, detail)
+		}
+	}
+}
+
+func TestMergeFlowIgnoreUntrackedFlag(t *testing.T) {
+	f := newMergeFake()
+	after := "bbb"
+	f.statuses["mch_b"] = shared.SessionStatusResponse{
+		MachineID:        "mch_b",
+		LastCheckpointID: ptrString("cp_b1"),
+		PendingChanges:   shared.ChangeSet{Files: []shared.FileChange{{Path: "src/new.js", After: &after}}},
+	}
+	opts := defaultMergeOptions()
+	opts.IgnoreUntracked = true
+	var out bytes.Buffer
+
+	if err := mergeFlow(context.Background(), f, opts, &out); err != nil {
+		t.Fatalf("mergeFlow: %v", err)
+	}
+	var req shared.MergePlanRequest
+	if err := json.Unmarshal(f.requests[sessiondpb.Sessiond_MergePlan_FullMethodName], &req); err != nil {
+		t.Fatalf("decode merge plan request: %v", err)
+	}
+	if !req.IgnoreUntracked {
+		t.Fatal("IgnoreUntracked = false, want true")
+	}
+	if len(req.UntrackedB) != 1 || req.UntrackedB[0].Target != "src/new.js" {
+		t.Fatalf("UntrackedB = %+v", req.UntrackedB)
+	}
+}
+
+func TestMergeFlowUntouchedForkUsesParentCheckpoint(t *testing.T) {
+	f := newMergeFake()
+	f.statuses["mch_a"] = shared.SessionStatusResponse{
+		MachineID:          "mch_a",
+		ParentCheckpointID: ptrString("cp_base"),
+	}
+	f.statuses["mch_b"] = shared.SessionStatusResponse{
+		MachineID:        "mch_b",
+		LastCheckpointID: ptrString("cp_b1"),
+	}
+	var out bytes.Buffer
+
+	if err := mergeFlow(context.Background(), f, defaultMergeOptions(), &out); err != nil {
+		t.Fatalf("mergeFlow: %v", err)
+	}
+	var req shared.MergePlanRequest
+	if err := json.Unmarshal(f.requests[sessiondpb.Sessiond_MergePlan_FullMethodName], &req); err != nil {
+		t.Fatalf("decode merge plan request: %v", err)
+	}
+	if req.ForkA != "cp_base" {
+		t.Fatalf("ForkA = %q, want parent checkpoint cp_base", req.ForkA)
+	}
+	if req.ForkB != "mch_b" {
+		t.Fatalf("ForkB = %q, want machine id mch_b", req.ForkB)
+	}
+}
+
+func TestMergeFlowBothForksUntouchedUseParentCheckpoint(t *testing.T) {
+	f := newMergeFake()
+	f.statuses["mch_a"] = shared.SessionStatusResponse{
+		MachineID:          "mch_a",
+		ParentCheckpointID: ptrString("cp_base"),
+	}
+	f.statuses["mch_b"] = shared.SessionStatusResponse{
+		MachineID:          "mch_b",
+		ParentCheckpointID: ptrString("cp_base"),
+	}
+	opts := defaultMergeOptions()
+	opts.DryRun = true
+	var out bytes.Buffer
+
+	if err := mergeFlow(context.Background(), f, opts, &out); err != nil {
+		t.Fatalf("mergeFlow dry-run: %v", err)
+	}
+	var req shared.MergePlanRequest
+	if err := json.Unmarshal(f.requests[sessiondpb.Sessiond_MergePlan_FullMethodName], &req); err != nil {
+		t.Fatalf("decode merge plan request: %v", err)
+	}
+	if req.ForkA != "cp_base" || req.ForkB != "cp_base" {
+		t.Fatalf("forks = %q, %q, want both cp_base", req.ForkA, req.ForkB)
+	}
+}
+
 func TestParseMergeArgs(t *testing.T) {
-	opts, err := parseMergeArgs([]string{"fork-a", "fork-b", "--into", "merged", "--dry-run", "--resolve", "cf-file-1=b", "--machine=fork-c"})
+	opts, err := parseMergeArgs([]string{"fork-a", "fork-b", "--into", "merged", "--dry-run", "--ignore-untracked", "--resolve", "cf-file-1=b", "--machine=fork-c"})
 	if err != nil {
 		t.Fatalf("parseMergeArgs: %v", err)
 	}
-	if opts.RefA != "fork-a" || opts.RefB != "fork-b" || opts.Into != "merged" || !opts.DryRun || opts.ProxyRef != "fork-c" {
+	if opts.RefA != "fork-a" || opts.RefB != "fork-b" || opts.Into != "merged" || !opts.DryRun || !opts.IgnoreUntracked || opts.ProxyRef != "fork-c" {
 		t.Fatalf("opts = %+v", opts)
 	}
 	if len(opts.Resolutions) != 1 || opts.Resolutions[0].ConflictID != "cf-file-1" || opts.Resolutions[0].Choice != "b" {

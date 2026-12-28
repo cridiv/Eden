@@ -12,15 +12,16 @@ import (
 	"eden/shared"
 )
 
-const mergeUsage = "usage: eden merge <a> <b> --into <name> [--dry-run] [--resolve <id>=a|b|base] [--machine <name>]"
+const mergeUsage = "usage: eden merge <a> <b> --into <name> [--dry-run] [--resolve <id>=a|b|base] [--machine <name>] [--ignore-untracked]"
 
 type mergeOptions struct {
-	RefA        string
-	RefB        string
-	Into        string
-	DryRun      bool
-	ProxyRef    string
-	Resolutions []shared.ConflictResolution
+	RefA            string
+	RefB            string
+	Into            string
+	DryRun          bool
+	ProxyRef        string
+	IgnoreUntracked bool
+	Resolutions     []shared.ConflictResolution
 }
 
 // runMerge plans and applies a merge of two forks into a new fork.
@@ -62,6 +63,8 @@ func parseMergeArgs(args []string) (mergeOptions, error) {
 		switch {
 		case arg == "--dry-run":
 			opts.DryRun = true
+		case arg == "--ignore-untracked":
+			opts.IgnoreUntracked = true
 		case arg == "--into":
 			value, err := takeValue("--into", &i)
 			if err != nil {
@@ -127,11 +130,23 @@ func mergeFlow(ctx context.Context, vx vxClient, opts mergeOptions, out io.Write
 		}
 	}
 
+	statusA, err := fetchForkStatus(ctx, vx, forkA)
+	if err != nil {
+		return err
+	}
+	statusB, err := fetchForkStatus(ctx, vx, forkB)
+	if err != nil {
+		return err
+	}
+
 	var plan shared.MergePlan
 	if err := callSessiond(ctx, vx, proxy, sessiondpb.Sessiond_MergePlan_FullMethodName, shared.MergePlanRequest{
-		ForkA:       forkA,
-		ForkB:       forkB,
-		Resolutions: opts.Resolutions,
+		ForkA:           mergeRef(forkA, statusA),
+		ForkB:           mergeRef(forkB, statusB),
+		Resolutions:     opts.Resolutions,
+		IgnoreUntracked: opts.IgnoreUntracked,
+		UntrackedA:      pendingUntracked(forkA, statusA.PendingChanges),
+		UntrackedB:      pendingUntracked(forkB, statusB.PendingChanges),
 	}, &plan); err != nil {
 		return err
 	}
@@ -187,6 +202,72 @@ func mergeFlow(ctx context.Context, vx vxClient, opts mergeOptions, out io.Write
 	}
 	fmt.Fprintf(out, "merged %s and %s into %s (%s)\n", opts.RefA, opts.RefB, opts.Into, forkID)
 	return nil
+}
+
+func fetchForkStatus(ctx context.Context, vx vxClient, machineID string) (shared.SessionStatusResponse, error) {
+	var status shared.SessionStatusResponse
+	if err := callSessiond(ctx, vx, machineID, sessiondpb.Sessiond_Status_FullMethodName, nil, &status); err != nil {
+		return shared.SessionStatusResponse{}, err
+	}
+	return status, nil
+}
+
+// mergeRef returns the reference merge planning should use for a fork. A fork
+// with no checkpoint of its own is represented by its parent checkpoint, so a
+// fork that has not committed anything can still be merged.
+func mergeRef(machineID string, status shared.SessionStatusResponse) string {
+	if status.LastCheckpointID != nil && *status.LastCheckpointID != "" {
+		return machineID
+	}
+	if status.ParentCheckpointID != nil && *status.ParentCheckpointID != "" {
+		return *status.ParentCheckpointID
+	}
+	return machineID
+}
+
+// pendingUntracked turns a fork's uncommitted changes into untracked items for
+// the merge planner. Work must be committed (or ignored with
+// --ignore-untracked) before it can be merged.
+func pendingUntracked(machineID string, changes shared.ChangeSet) []shared.UntrackedItem {
+	var items []shared.UntrackedItem
+	for _, f := range changes.Files {
+		detail := "modified"
+		switch {
+		case f.Before == nil:
+			detail = "added"
+		case f.After == nil:
+			detail = "deleted"
+		}
+		items = append(items, shared.UntrackedItem{MachineID: machineID, Kind: "file", Target: f.Path, Detail: detail})
+	}
+	for _, p := range changes.Packages {
+		items = append(items, shared.UntrackedItem{
+			MachineID: machineID,
+			Kind:      "package",
+			Target:    fmt.Sprintf("%s:%s", p.Manager, p.Name),
+			Detail:    versionRange(p.Before, p.After),
+		})
+	}
+	for _, l := range changes.Lockfiles {
+		detail := "modified"
+		switch {
+		case l.Before == nil:
+			detail = "added"
+		case l.After == nil:
+			detail = "deleted"
+		}
+		items = append(items, shared.UntrackedItem{MachineID: machineID, Kind: "lockfile", Target: l.Path, Detail: detail})
+	}
+	for _, m := range changes.Database.Migrations {
+		items = append(items, shared.UntrackedItem{MachineID: machineID, Kind: "migration", Target: m.Path, Detail: m.OrderKey})
+	}
+	for _, r := range changes.Database.Rows {
+		items = append(items, shared.UntrackedItem{MachineID: machineID, Kind: "row", Target: r.Table, Detail: string(r.Op)})
+	}
+	for _, s := range changes.Services {
+		items = append(items, shared.UntrackedItem{MachineID: machineID, Kind: "service", Target: s.Name, Detail: string(s.Action)})
+	}
+	return items
 }
 
 func printMergePlan(out io.Writer, plan shared.MergePlan) {

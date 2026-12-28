@@ -178,7 +178,12 @@ host service (the real `eden-history` server is Engineer 1's work):
   `sessiond.Checkpoint` on the `--machine` proxy (tested in `fork_test.go` and live).
   `sessiond.Apply` (files, lockfiles, packages, migrations, rows, services using the proposed G5 vocabulary)
   and `sessiond.RunTests` are implemented and unit-tested with a fake runner/history.
-  `eden merge` is now a full orchestrator: `MergePlan` via sessiond → `sessiond.Checkpoint`
+  `eden merge <a> <b> --into <name> [--dry-run] [--resolve ...] [--machine] [--ignore-untracked]`:
+  calls `sessiond.Status` on both forks first, turns uncommitted `PendingChanges` into
+  `MergePlanRequest.UntrackedA/UntrackedB` (so the planner's `UNTRACKED_CHANGES` check
+  blocks uncommitted work unless `--ignore-untracked` is set), and represents an untouched
+  fork (no own checkpoint yet) by its `parentCheckpointId` so the real `FindCommonBase`
+  can resolve it. It is a full orchestrator: `MergePlan` via sessiond → `sessiond.Checkpoint`
   resolves `baseCheckpointId` to its Virtax point → fork base → `Apply` → `RunTests` →
   capture and seal a checkpoint on the merged fork. A fork that fails to apply or pass tests
   is kept and reported; nothing is checkpointed. Covered by `merge_test.go` with a fake
@@ -233,11 +238,12 @@ without `WithDiffFunc`/`WithMergePlanFunc`; no planner/action assembly yet;
    `/v1/merge/plan` response shape.
 2. **Untouched fork fallback in `ResolveCheckpoint`.** A fork that has no
    checkpoint of its own (no commits since forking) returns `NOT_FOUND` from
-   `LatestCheckpointByMachine`. Treat its recorded parent checkpoint
-   (`machines.parent_checkpoint_id`, written by `POST /v1/lineage` from the
-   `after-start-from-point` hook) as its tip, or answer with a clear error.
-   Also prefer the latest *complete* checkpoint when the newest one is
-   incomplete.
+   `LatestCheckpointByMachine`. The CLI now works around this by sending the
+   fork's `parentCheckpointId` (from `sessiond.Status`) as the plan ref; direct
+   API callers should still get the recorded
+   `machines.parent_checkpoint_id` (written by `POST /v1/lineage` from the
+   `after-start-from-point` hook) as the fork tip, or a clear error. Also prefer
+   the latest *complete* checkpoint when the newest one is incomplete.
 3. **`git` in the historyd host image.** `MergeTextBytes` execs
    `git merge-file`, so the image/container running `historyd` must include
    `git` (the mock image is `FROM scratch`).
