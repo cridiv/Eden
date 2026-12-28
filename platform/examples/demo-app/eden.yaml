@@ -1,0 +1,8 @@
+# Manifest for the tracked demo machine (base; same as platform/examples/eden.yaml).
+files:
+  - /app
+database:
+  postgres: {url_env: DATABASE_URL}
+services:
+  - {name: api, start: "npm start", port: 8000}
+test: "npm test"

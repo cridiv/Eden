@@ -1,0 +1,9 @@
+# Fork B manifest: adds the background worker service.
+files:
+  - /app
+database:
+  postgres: {url_env: DATABASE_URL}
+services:
+  - {name: api, start: "npm start", port: 8000}
+  - {name: worker, start: "npm run worker"}
+test: "npm test"

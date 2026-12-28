@@ -31,8 +31,9 @@ eden merge agent-a agent-b --into main
 
 `eden` keeps the Eden nouns (`checkpoint`, `fork`) and mirrors git flags and UX
 (`commit -m`, `status`, `log --oneline`, `diff --stat`, `merge --dry-run`, `-h/--help`).
-The machine is a positional argument. `eden fork` currently takes a Virtax point
-id (`pnt_...`) because checkpoint-name lookup is still a shared contract gap.
+The machine is a positional argument. `eden fork` takes a Virtax point id
+(`pnt_...`) directly, or an Eden checkpoint id (`cp_...`) with
+`--machine <a-running-machine>` to resolve it through `sessiond.Checkpoint`.
 
 ## Concepts
 
@@ -171,8 +172,10 @@ host service (the real `eden-history` server is Engineer 1's work):
      records it as `parentCheckpointId`. `Status` computes live pending changes
      vs the inherited baseline.
 - **CLI** (git-style, machine is positional): `status`, `commit -m`,
-  `checkpoint -m`, `fork`, `log [--oneline|--json]`,
+  `checkpoint -m`, `fork <point|cp_...> <name> [--machine <proxy>]`, `log [--oneline|--json]`,
   `diff <a> <b> [--stat] [--machine]`, `merge <a> <b> --into <name> [--dry-run] [--resolve ...]`.
+  `eden fork` accepts a Virtax `pnt_...` directly or an Eden `cp_...` resolved via
+  `sessiond.Checkpoint` on the `--machine` proxy (tested in `fork_test.go` and live).
   `sessiond.Apply` (files, lockfiles, packages, migrations, rows, services using the proposed G5 vocabulary)
   and `sessiond.RunTests` are implemented and unit-tested with a fake runner/history.
   `eden merge` is now a full orchestrator: `MergePlan` via sessiond → `sessiond.Checkpoint`
@@ -180,6 +183,13 @@ host service (the real `eden-history` server is Engineer 1's work):
   capture and seal a checkpoint on the merged fork. A fork that fails to apply or pass tests
   is kept and reported; nothing is checkpointed. Covered by `merge_test.go` with a fake
   `vxClient`/sessiond (success order, dry-run, conflicts, missing point, apply/test/seal failures).
+- **Demo app** (`platform/examples/demo-app`): Node + Postgres app (`src/db.js`,
+  `src/server.js`, `src/worker.js`, `src/checkout.js`), `migrations/001_init.sql`
+  (with `REPLICA IDENTITY FULL`), `test/checkout.test.js` (`node --test`), and
+  `fork-changes/` for the merge scenario (fork A migration + retry code, fork B
+  worker service). `platform/examples/eden.yaml` is the canonical manifest and
+  `platform/deploy/cluster.toml.example` shows the Virtax 0.1.22 single-node
+  cluster with `virtax-sessiond` and `eden-history` services.
 - Tests: `go test ./...` passes for `capture`, `cli`, `sessiond` (including a
   fake-history Seal test and fork-baseline test). `shared/` and `history/` have
   no test files yet.
@@ -190,8 +200,61 @@ host service (the real `eden-history` server is Engineer 1's work):
 (content-addressed files + SQLite metadata), whoIs caller identity (`RemoteAddr`
 IP → machineId, `IDENTITY_MISMATCH` on claimed mismatch), and the `historyd`
 daemon (`-listen`, `-data-dir`, `-whois-url`/`-whois-socket`/`-whois-token`,
-`-static-whois`). `POST /v1/diff` and `POST /v1/merge/plan` still return
-501 until `WithDiffFunc`/`WithMergePlanFunc` are wired to the merge engine.
+`-static-whois`).
+
+Merge engine building blocks added in `9bdc54c` (`history/lineage.go`,
+`history/merge_text.go`):
+
+- `ResolveCheckpoint(ctx, db, ref)` accepts a checkpoint ID or a machine ID
+  (machine → latest checkpoint).
+- `FindCommonBase(ctx, db, refA, refB)` → `LineageResult{Base, TipA, TipB,
+  CommitsA, CommitsB}`: walks ancestor checkpoints to the nearest common base
+  and collects each side's commits since base (oldest → newest). Returns
+  `NOT_FOUND`, `INCOMPLETE_CHECKPOINT` and `UNRELATED_MACHINES` API errors.
+  `parentCheckpointID` checks earlier complete checkpoints on the same machine
+  first, then `Checkpoint.ParentCheckpointID`, then the machine record's parent —
+  this matches `sessiond`, which keeps a fork's `ParentCheckpointID` pointing at
+  its fork base across later checkpoints.
+- `IsBinary`, `MergeTextBytes` (three-way text merge via `git merge-file -p` in a
+  temp dir; clean → merged bytes + SHA-256; conflict → count + preview; binary →
+  flagged) and `MergeTextBlobs` (load blobs, merge, store merged blob).
+
+Still open on the history side: `POST /v1/diff` and `POST /v1/merge/plan` return
+501 because `historyd` still calls `history.NewServer(db, blobs, resolver)`
+without `WithDiffFunc`/`WithMergePlanFunc`; no planner/action assembly yet;
+`lineage.go`/`merge_text.go` have no tests yet.
+
+#### Next asks after `9bdc54c`
+
+1. **Wire the diff/merge-plan planner** (`WithDiffFunc`, `WithMergePlanFunc`)
+   using `FindCommonBase` + `MergeTextBlobs` and emit G5 actions. Until then
+   the real history cannot replace the mock `eden-history` host service; our
+   `eden merge` orchestrator and live cluster path already expect only the
+   `/v1/merge/plan` response shape.
+2. **Untouched fork fallback in `ResolveCheckpoint`.** A fork that has no
+   checkpoint of its own (no commits since forking) returns `NOT_FOUND` from
+   `LatestCheckpointByMachine`. Treat its recorded parent checkpoint
+   (`machines.parent_checkpoint_id`, written by `POST /v1/lineage` from the
+   `after-start-from-point` hook) as its tip, or answer with a clear error.
+   Also prefer the latest *complete* checkpoint when the newest one is
+   incomplete.
+3. **`git` in the historyd host image.** `MergeTextBytes` execs
+   `git merge-file`, so the image/container running `historyd` must include
+   `git` (the mock image is `FROM scratch`).
+4. **Host-service caller identity (Virtax 0.1.22).** Virtax starts every host
+   service with `--listen=<addr> --config=<path-to-JSON-file> --worker=<unix
+   socket>` (not our own CLI flags, and `--config` is a file path). The worker
+   serves gRPC `virtax.cluster.Hosted` (`platform/.virtax/package/proto/virtax/
+   cluster/hosted.proto`) on that socket with `WhoIs(WhoIsRequest{address})
+   returns Placed` (`NoSuchCaller` when none) and `Call(...)` to guest services.
+   So historyd should resolve the HTTP caller's source address through
+   `Hosted.WhoIs` over `--worker` rather than an HTTP `?ip=` endpoint, and parse
+   Virtax's flags. Confirm whether guest → host-service traffic at
+   `169.254.169.254` preserves the guest source IP; if it is NATed, fall back to
+   `-static-whois` for the demo (`ip=machineId` for each running machine).
+5. **Still open contracts:** G10 (`TestCommands` on `shared.MergePlan`), G8
+   (importable `pgcapture`), and tests for `lineage`/`merge_text` using
+   `shared/fixtures`.
 
 ### History HTTP API expected by `sessiond`
 
@@ -223,7 +286,7 @@ These are the remaining shared-contract decisions; proposed shapes are what
 | **G10** | Tests from base/A/B for verify | Add `TestCommands []string` to `shared.MergePlan` (deduped test commands from base, A, B manifests), or tell us to use the merged manifest's `test` only. CLI passes them in `SessionRunTestsRequest.Commands`. | `sessiond.RunTests`; `eden merge` verify step |
 | **G13** | Service capture/restart semantics | Capture emits `added`/`removed`/`updated` from `eden.yaml` diffs (specs on added/updated, before on removed). `restarted` will be emitted when the spec is unchanged but the observed process instance changed; to do that, confirm `sessiond` owns starting/restarting declared services (logs under `<stateDir>/logs/<service>.log`, pid/start tracked in state). | Service merge/Apply; fixture parity |
 | **G14** | `Commit.Tests` source | `sessiond` stores the last `RunTests` result in state and writes it on the next commit/checkpoint; `unknown` until tests run. No test run inside `before-capture` (5 s budget). Confirm. | Commit records; failed-test handling |
-| **G12** | `eden fork base` currently needs a Virtax point id (`pnt_...`) because a `cp_...` → `pointId` lookup is not in shared | **Resolved for merge:** history now serves `GET /v1/checkpoints/{id}` (returns the checkpoint including `pointId`), and `sessiond.Checkpoint` proxies it, so `eden merge` resolves `baseCheckpointId` → point. `eden fork cp_...` can use the same proxy when given a running machine context. (`eden checkpoint`/`commit` print both `cp_...` and `pnt_...`.) | README CLI sample `eden fork base agent-a` (still needs point id) |
+| **G12** | `eden fork base` currently needs a Virtax point id (`pnt_...`) because a `cp_...` → `pointId` lookup is not in shared | **Resolved:** history serves `GET /v1/checkpoints/{id}` (returns the checkpoint including `pointId`); `sessiond.Checkpoint` proxies it; `eden merge` and `eden fork <cp_...> <name> --machine <proxy>` use it. `eden checkpoint`/`commit` print both `cp_...` and `pnt_...`. | README CLI sample `eden fork base agent-a` (needs a running proxy machine) |
 
 ## What gets tracked
 

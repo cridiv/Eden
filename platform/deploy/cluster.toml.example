@@ -1,11 +1,67 @@
-# Example Virtax cluster.toml entries for Eden.
+# Example Virtax 0.1.22 single-node cluster file for Eden.
 #
-# Guest service (runs inside each tracked machine):
-#   name: virtax-sessiond
-#   built from: ./platform/cmd/virtax-sessiond
+# Fill in ssh / at / outside for your server and run:
+#   virtax-install up cluster.toml --dry-run
+#   virtax-install up cluster.toml
 #
-# Host service (runs on the server, owned by Engineer 1):
-#   name: eden-history
-#   built from: ./backend/cmd/eden-history
+# Secrets and the operator API key are written to .virtax-state/ next to the
+# cluster file; keep that directory private and never commit it.
 #
-# TODO: replace with the exact schema from docs.virtax.dev/setup/services.md.
+# Replace the ttl.sh image tags below with durable images you built yourself:
+#   - virtax-sessiond: ./platform/image/Containerfile
+#   - eden-history:    history/cmd/historyd image (must include git for
+#                      `git merge-file`; see README "Next asks after 9bdc54c")
+
+[release]
+url = "https://storage.googleapis.com/virtax-releases"
+version = "0.1.22"
+
+[cluster]
+ssh = "root@203.0.113.10"      # how the installer reaches the host
+at = "203.0.113.10"            # the host's own address
+name_servers = ["1.1.1.1", "8.8.8.8"]
+
+[[cluster.ranges]]
+name = "ports"
+use = "ports"
+blocks = ["203.0.113.10/32"]
+only = [{ from = 30000, to = 32767 }]
+
+[[cluster.ranges]]
+name = "hosts"
+use = "hosts"
+blocks = ["203.0.113.10/32"]
+
+[cluster.worker]
+outside = "eth0"               # the card machines' internet traffic leaves by
+
+[[control]]
+name = "ctl-0"
+
+[[worker]]
+name = "worker-0"
+
+[worker.storage.pools.local]
+file = "/var/lib/virtax/pool.img"
+size = "40GiB"
+
+[[ingress]]
+name = "ingress-0"
+addresses = ["203.0.113.10"]
+
+# Eden's guest service: runs inside each tracked oci machine.
+[[cluster.guest_services]]
+name = "virtax-sessiond"
+image = "ttl.sh/eden-sessiond-YYYYMMDD-N:24h"
+command = ["/bin/virtax-sessiond"]
+hooks = ["before-capture", "after-start-from-point", "after-wake"]
+keeps = "/var/lib/eden"
+
+# Eden's history host service (Engineer 1's historyd). Virtax starts host
+# services with --listen=<addr> --config=<path-to-JSON-file> --worker=<unix
+# gRPC socket for virtax.cluster.Hosted.WhoIs>.
+[[cluster.host_services]]
+name = "eden-history"
+at = "169.254.169.254"
+image = "ttl.sh/eden-history-YYYYMMDD-N:24h"
+command = ["/bin/historyd"]
