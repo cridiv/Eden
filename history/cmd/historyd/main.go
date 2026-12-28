@@ -44,7 +44,18 @@ func main() {
 		log.Fatalf("historyd: init blob store: %v", err)
 	}
 
-	handler, err := history.NewServer(db, blobs, resolver)
+	planner, err := history.NewPlanner(db, blobs)
+	if err != nil {
+		log.Fatalf("historyd: init planner: %v", err)
+	}
+
+	handler, err := history.NewServer(
+		db,
+		blobs,
+		resolver,
+		history.WithDiffFunc(planner.Diff),
+		history.WithMergePlanFunc(planner.PlanMerge),
+	)
 	if err != nil {
 		log.Fatalf("historyd: init server: %v", err)
 	}
