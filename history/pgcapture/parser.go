@@ -66,6 +66,10 @@ func ParseLSN(lsn string) (uint64, error) {
 	return (hi << 32) | lo, nil
 }
 
+func formatLSN(v uint64) string {
+	return fmt.Sprintf("%X/%X", v>>32, v&0xFFFFFFFF)
+}
+
 // CompareLSN compares two Postgres LSN strings, returning -1, 0, or +1.
 func CompareLSN(a, b string) (int, error) {
 	va, err := ParseLSN(a)

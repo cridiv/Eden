@@ -155,20 +155,20 @@ func (c *Capture) Since(ctx context.Context, sinceLSN string) ([]shared.RowChang
 	}
 
 	rows := []shared.RowChange{}
-	nextLSN := strings.TrimSpace(sinceLSN)
 	maxVal := sinceVal
+	sawChange := false
 
 	for _, ch := range rawChanges {
 		chVal, err := ParseLSN(ch.LSN)
 		if err != nil {
 			return nil, "", fmt.Errorf("pgcapture: invalid change LSN %q: %w", ch.LSN, err)
 		}
-		if chVal > maxVal {
-			maxVal = chVal
-			nextLSN = strings.TrimSpace(ch.LSN)
-		}
-		if sinceVal > 0 && chVal <= sinceVal {
+		if sinceVal > 0 && chVal < sinceVal {
 			continue
+		}
+		if chVal >= maxVal {
+			maxVal = chVal
+			sawChange = true
 		}
 
 		decoded, err := ParseTestDecodingLine(ch.Data)
@@ -189,12 +189,17 @@ func (c *Capture) Since(ctx context.Context, sinceLSN string) ([]shared.RowChang
 		}
 	}
 
-	if nextLSN == "" {
-		cur, err := c.backend.CurrentLSN(ctx)
-		if err != nil {
-			return nil, "", fmt.Errorf("pgcapture: read current LSN: %w", err)
+	cur, err := c.backend.CurrentLSN(ctx)
+	if err != nil {
+		return nil, "", fmt.Errorf("pgcapture: read current LSN: %w", err)
+	}
+	nextLSN := strings.TrimSpace(cur)
+	if curVal, err := ParseLSN(nextLSN); err == nil {
+		if sawChange && curVal <= maxVal {
+			nextLSN = formatLSN(maxVal + 1)
+		} else if !sawChange && sinceVal > 0 && curVal < sinceVal {
+			nextLSN = strings.TrimSpace(sinceLSN)
 		}
-		nextLSN = strings.TrimSpace(cur)
 	}
 
 	return rows, nextLSN, nil
