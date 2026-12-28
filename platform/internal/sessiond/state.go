@@ -64,6 +64,8 @@ type Pending struct {
 	Why          string           `json:"why,omitempty"`
 	Changes      shared.ChangeSet `json:"changes"`
 	Snapshot     capture.Snapshot `json:"snapshot"`
+	PrevPGLSN    string           `json:"prevPgLsn,omitempty"`
+	NextPGLSN    string           `json:"nextPgLsn,omitempty"`
 }
 
 // State is the persisted per-machine session state.
@@ -72,6 +74,7 @@ type State struct {
 	ParentCheckpointID *string           `json:"parentCheckpointId,omitempty"`
 	LastCheckpointID   string            `json:"lastCheckpointId,omitempty"`
 	LastCommitID       string            `json:"lastCommitId,omitempty"`
+	LastPGLSN          string            `json:"lastPgLsn,omitempty"`
 	LastHook           string            `json:"lastHook,omitempty"`
 	LastTests          shared.TestStatus `json:"lastTests,omitempty"`
 	Baseline           capture.Snapshot  `json:"baseline,omitempty"`

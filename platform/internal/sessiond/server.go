@@ -39,12 +39,14 @@ type Server struct {
 	configured bool
 	runner     processRunner
 	services   *serviceManager
+	pg         pgCapturer
+	pgStarter  func(ctx context.Context, dsn, dir string) (pgCapturer, error)
 }
 
 // NewServer returns a Server with default configuration.
 func NewServer() *Server {
 	cfg := defaultConfig()
-	return &Server{cfg: cfg, stateDir: cfg.StateDir, runner: osRunner{}}
+	return &Server{cfg: cfg, stateDir: cfg.StateDir, runner: osRunner{}, pgStarter: defaultPGStarter}
 }
 
 // Run starts the guest service on the socket path passed as the last argument.
@@ -64,6 +66,11 @@ func Run(args []string) error {
 
 	grpcServer := grpc.NewServer()
 	srv := NewServer()
+	defer func() {
+		srv.mu.Lock()
+		srv.closePGLocked()
+		srv.mu.Unlock()
+	}()
 	initpb.RegisterGuestServer(grpcServer, srv)
 	sessiondpb.RegisterSessiondServer(grpcServer, srv)
 
@@ -73,7 +80,7 @@ func Run(args []string) error {
 
 // Configure is called by Virtax init once the service starts and whenever its
 // config changes. It receives the machine's id and the service config JSON.
-func (s *Server) Configure(_ context.Context, req *initpb.ConfigureRequest) (*initpb.ConfigureAnswer, error) {
+func (s *Server) Configure(ctx context.Context, req *initpb.ConfigureRequest) (*initpb.ConfigureAnswer, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -112,6 +119,9 @@ func (s *Server) Configure(_ context.Context, req *initpb.ConfigureRequest) (*in
 			}
 		}
 	}
+	if manifestErr == nil {
+		s.initPGLocked(ctx, manifest)
+	}
 
 	log.Printf("configured machine=%s why=%s manifest=%s history=%s stateDir=%s",
 		st.MachineID, req.GetWhy(), cfg.Manifest, cfg.History, cfg.StateDir)
@@ -120,7 +130,7 @@ func (s *Server) Configure(_ context.Context, req *initpb.ConfigureRequest) (*in
 
 // Hook is called by Virtax init at the moments named in the guest service's
 // hooks list. The request carries only the moment, never a point id.
-func (s *Server) Hook(_ context.Context, req *initpb.HookRequest) (*initpb.HookAnswer, error) {
+func (s *Server) Hook(ctx context.Context, req *initpb.HookRequest) (*initpb.HookAnswer, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
@@ -150,6 +160,7 @@ func (s *Server) Hook(_ context.Context, req *initpb.HookRequest) (*initpb.HookA
 			s.state.LastCheckpointID = ""
 		}
 		s.state.Pending = nil
+		s.pgResetForForkLocked(ctx)
 		s.state.LastHook = "after-start-from-point"
 	case initpb.Hook_HOOK_AFTER_WAKE:
 		if st, err := loadState(s.stateDir); err == nil {
@@ -198,15 +209,22 @@ func (s *Server) sealPendingLocked() error {
 	if err := stageBlobs(s.stateDir, checkpointID, blobs); err != nil {
 		return err
 	}
+	prevLSN, nextLSN := s.pgBoundaryLocked(context.Background(), manifest)
+
 	// The point snapshot is taken right after this hook, so the advanced
-	// baseline and checkpoint id must already be on disk for forks to inherit.
+	// baseline, checkpoint id, and Postgres LSN must already be on disk for forks to inherit.
 	s.state.Baseline = snapshot
 	s.state.LastCheckpointID = checkpointID
+	if nextLSN != "" {
+		s.state.LastPGLSN = nextLSN
+	}
 	s.state.Pending = &Pending{
 		CheckpointID: checkpointID,
 		Sealed:       true,
 		Changes:      changes,
 		Snapshot:     snapshot,
+		PrevPGLSN:    prevLSN,
+		NextPGLSN:    nextLSN,
 	}
 	return nil
 }
@@ -247,6 +265,9 @@ func (s *Server) liveChangesLocked() (shared.ChangeSet, error) {
 	changes, _, err := capture.Diff(s.state.Baseline, snapshot, contents)
 	if err != nil {
 		return shared.ChangeSet{}, err
+	}
+	if rows, _ := s.pgRowsSinceLocked(context.Background(), manifest, s.state.LastPGLSN); len(rows) > 0 {
+		changes.Database.Rows = rows
 	}
 	return changes, nil
 }
@@ -310,6 +331,19 @@ func (s *Server) Seal(ctx context.Context, env *sessiondpb.Envelope) (*sessiondp
 		p := s.state.LastCommitID
 		parent = &p
 	}
+	changes := pending.Changes
+	sealedLSN := pending.NextPGLSN
+	if manifest, mErr := capture.LoadManifest(s.cfg.Manifest); mErr == nil {
+		if rows, nextLSN := s.pgRowsSinceLocked(ctx, manifest, pending.PrevPGLSN); len(rows) > 0 || nextLSN != "" {
+			if len(rows) > 0 {
+				changes.Database.Rows = rows
+			}
+			if nextLSN != "" {
+				sealedLSN = nextLSN
+			}
+		}
+	}
+
 	now := time.Now().UTC()
 	commit := shared.Commit{
 		ID:        commitID,
@@ -317,7 +351,7 @@ func (s *Server) Seal(ctx context.Context, env *sessiondpb.Envelope) (*sessiondp
 		Parent:    parent,
 		Actor:     "eden",
 		Why:       why,
-		Changes:   pending.Changes,
+		Changes:   changes,
 		Tests:     s.effectiveTestsLocked(),
 		CreatedAt: now,
 	}
@@ -347,6 +381,10 @@ func (s *Server) Seal(ctx context.Context, env *sessiondpb.Envelope) (*sessiondp
 	s.state.Baseline = pending.Snapshot
 	s.state.LastCheckpointID = checkpoint.ID
 	s.state.LastCommitID = commit.ID
+	if sealedLSN != "" {
+		s.state.LastPGLSN = sealedLSN
+		s.pgAdvanceLocked(ctx, sealedLSN)
+	}
 	s.state.Pending = nil
 	if err := saveState(s.stateDir, s.state); err != nil {
 		return nil, status.Errorf(codes.Internal, "seal: save state: %v", err)
