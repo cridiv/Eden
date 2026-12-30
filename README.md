@@ -201,66 +201,89 @@ host service (the real `eden-history` server is Engineer 1's work):
 
 ### History (Engineer 1) — current tree
 
-`history/` now provides `history.Server` (HTTP API above), `BlobStore`
-(content-addressed files + SQLite metadata), whoIs caller identity (`RemoteAddr`
-IP → machineId, `IDENTITY_MISMATCH` on claimed mismatch), and the `historyd`
-daemon (`-listen`, `-data-dir`, `-whois-url`/`-whois-socket`/`-whois-token`,
-`-static-whois`).
+`history/` is complete and verified across unit tests, `-race` integration
+tests, a live 5-container Docker Postgres 16 suite, and a live multi-VM Boxd
+cloud test:
 
-Merge engine building blocks added in `9bdc54c` (`history/lineage.go`,
-`history/merge_text.go`):
+- **Storage & blobs (`history/db.go`, `history/blobs.go`)**: SQLite WAL database
+  (machines, commits, checkpoints, blob metadata, live event feed) and
+  content-addressed SHA-256 disk blob store with integrity verification on read
+  and write.
+- **Caller identity (`history/whois.go`, `history/whois_virtax.go`)**: supports
+  Virtax 0.1.22's `virtax.cluster.Hosted/WhoIs` gRPC lookup over `--worker`,
+  HTTP `whoIs` (`--whois-url`), and an optional `staticWhois` fallback if guest
+  traffic is NATed. Always resolves live caller IP and rejects spoofing with
+  `403 IDENTITY_MISMATCH`.
+- **`historyd` host service (`history/cmd/historyd/main.go`, `history/Dockerfile`)**:
+  accepts Virtax's `--listen=<addr> --config=<json-file> --worker=<unix-socket>`
+  flags (auto-appending `:80` when `--listen` is a bare IP like
+  `169.254.169.254`), wires `WithDiffFunc` and `WithMergePlanFunc` live, and
+  packages static `/bin/historyd` with `git` in `history/Dockerfile`.
+- **Lineage & merge engine (`history/lineage.go`, `history/merge_text.go`,
+  `history/diff.go`, `history/planner.go`)**: `ResolveCheckpoint` prefers the
+  latest *complete* checkpoint and falls back to `machines.parent_checkpoint_id`
+  for untouched forks; `FindCommonBase` detects `UNRELATED_MACHINES` and
+  `INCOMPLETE_CHECKPOINT`; `Planner` enforces `UNTRACKED_CHANGES`, runs
+  `git merge-file` for three-way text merges, detects file/package/port/migration/row
+  conflicts, applies `--resolve` choices, and emits the G5 `MergeAction` vocabulary.
+- **Postgres row capture & transactional merge (`history/pgcapture`,
+  `history/db_merge.go`)**: importable `eden/history/pgcapture` package matching
+  the G8 contract (`Start`, `Boundary`, `Since`, `Advance`, `ResetForFork`,
+  `Close`), plus deterministic migration ordering and single-transaction
+  `ApplyDBMergePostgres`.
 
-- `ResolveCheckpoint(ctx, db, ref)` accepts a checkpoint ID or a machine ID
-  (machine → latest checkpoint).
-- `FindCommonBase(ctx, db, refA, refB)` → `LineageResult{Base, TipA, TipB,
-  CommitsA, CommitsB}`: walks ancestor checkpoints to the nearest common base
-  and collects each side's commits since base (oldest → newest). Returns
-  `NOT_FOUND`, `INCOMPLETE_CHECKPOINT` and `UNRELATED_MACHINES` API errors.
-  `parentCheckpointID` checks earlier complete checkpoints on the same machine
-  first, then `Checkpoint.ParentCheckpointID`, then the machine record's parent —
-  this matches `sessiond`, which keeps a fork's `ParentCheckpointID` pointing at
-  its fork base across later checkpoints.
-- `IsBinary`, `MergeTextBytes` (three-way text merge via `git merge-file -p` in a
-  temp dir; clean → merged bytes + SHA-256; conflict → count + preview; binary →
-  flagged) and `MergeTextBlobs` (load blobs, merge, store merged blob).
+#### Swapping in the real `eden-history` service (Engineer 2 handoff)
 
-Still open on the history side: `POST /v1/diff` and `POST /v1/merge/plan` return
-501 because `historyd` still calls `history.NewServer(db, blobs, resolver)`
-without `WithDiffFunc`/`WithMergePlanFunc`; no planner/action assembly yet;
-`lineage.go`/`merge_text.go` have no tests yet.
+To replace the temporary mock history host service on the Virtax 0.1.22 cluster
+with the real `historyd`:
 
-#### Next asks after `9bdc54c`
+1. **Pull latest `main`** so you have `history/whois_virtax.go`,
+   `history/cmd/historyd/main.go`, `history/lineage.go`, and `history/Dockerfile`.
+2. **Build and push the `eden-history` image** from the repo root (includes
+   static `/bin/historyd` + `git` for `git merge-file`):
 
-1. **Wire the diff/merge-plan planner** (`WithDiffFunc`, `WithMergePlanFunc`)
-   using `FindCommonBase` + `MergeTextBlobs` and emit G5 actions. Until then
-   the real history cannot replace the mock `eden-history` host service; our
-   `eden merge` orchestrator and live cluster path already expect only the
-   `/v1/merge/plan` response shape.
-2. **Untouched fork fallback in `ResolveCheckpoint`.** A fork that has no
-   checkpoint of its own (no commits since forking) returns `NOT_FOUND` from
-   `LatestCheckpointByMachine`. The CLI now works around this by sending the
-   fork's `parentCheckpointId` (from `sessiond.Status`) as the plan ref; direct
-   API callers should still get the recorded
-   `machines.parent_checkpoint_id` (written by `POST /v1/lineage` from the
-   `after-start-from-point` hook) as the fork tip, or a clear error. Also prefer
-   the latest *complete* checkpoint when the newest one is incomplete.
-3. **`git` in the historyd host image.** `MergeTextBytes` execs
-   `git merge-file`, so the image/container running `historyd` must include
-   `git` (the mock image is `FROM scratch`).
-4. **Host-service caller identity (Virtax 0.1.22).** Virtax starts every host
-   service with `--listen=<addr> --config=<path-to-JSON-file> --worker=<unix
-   socket>` (not our own CLI flags, and `--config` is a file path). The worker
-   serves gRPC `virtax.cluster.Hosted` (`platform/.virtax/package/proto/virtax/
-   cluster/hosted.proto`) on that socket with `WhoIs(WhoIsRequest{address})
-   returns Placed` (`NoSuchCaller` when none) and `Call(...)` to guest services.
-   So historyd should resolve the HTTP caller's source address through
-   `Hosted.WhoIs` over `--worker` rather than an HTTP `?ip=` endpoint, and parse
-   Virtax's flags. Confirm whether guest → host-service traffic at
-   `169.254.169.254` preserves the guest source IP; if it is NATed, fall back to
-   `-static-whois` for the demo (`ip=machineId` for each running machine).
-5. **Still open contracts:** G10 (`TestCommands` on `shared.MergePlan`), G8
-   (importable `pgcapture`), and tests for `lineage`/`merge_text` using
-   `shared/fixtures`.
+   ```sh
+   docker build --platform linux/amd64 -f history/Dockerfile -t <your-registry>/eden-history:v1 .
+   docker push <your-registry>/eden-history:v1
+   ```
+
+3. **Update `cluster.toml`** to point `eden-history` at the new image (matching
+   `platform/deploy/cluster.toml.example`):
+
+   ```toml
+   [[cluster.host_services]]
+   name = "eden-history"
+   at = "169.254.169.254"
+   image = "<your-registry>/eden-history:v1"
+   command = ["/bin/historyd"]
+   ```
+
+   Virtax launches `/bin/historyd --listen=169.254.169.254 --config=<json-file> --worker=<unix-socket>`
+   automatically. By default it binds `169.254.169.254:80`, stores SQLite/blobs
+   in `./data` (or `"dataDir"` from the JSON config), and resolves callers via
+   `virtax.cluster.Hosted/WhoIs` on `--worker`.
+   - *NAT fallback:* if guest → `169.254.169.254` traffic is NATed on the worker,
+     add `"staticWhois": "<ip>=<machineId>,..."` to the host-service JSON config
+     and `historyd` will automatically use it instead of `--worker`.
+4. **Apply and verify on the cluster:**
+
+   ```sh
+   virtax-install up cluster.toml
+   eden checkpoint web -m "base"
+   eden fork <cp_base> agent-a --machine web
+   eden fork <cp_base> agent-b --machine web
+   # make changes in agent-a and agent-b, commit both, then:
+   eden diff agent-a agent-b --machine agent-a
+   eden merge agent-a agent-b --into main --dry-run
+   eden merge agent-a agent-b --into main
+   ```
+
+5. **Postgres row capture sync:** Engineer 1 also wired `eden/history/pgcapture`
+   into `platform/internal/sessiond/` (`pg.go`, `state.go`, `server.go`) locally
+   — coordinate merging those 3 files when ready to enable live Postgres row
+   capture inside `virtax-sessiond`.
+
+*(Only remaining open shared-contract question: G10 — whether to add `TestCommands` to `shared.MergePlan` or run the merged manifest's `test` command.)*
 
 ### History HTTP API expected by `sessiond`
 
