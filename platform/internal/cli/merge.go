@@ -139,17 +139,30 @@ func mergeFlow(ctx context.Context, vx vxClient, opts mergeOptions, out io.Write
 		return err
 	}
 
-	var plan shared.MergePlan
+	untrackedA := pendingUntracked(forkA, statusA.PendingChanges)
+	untrackedB := pendingUntracked(forkB, statusB.PendingChanges)
+
+	var planResp shared.SessionMergePlanResponse
 	if err := callSessiond(ctx, vx, proxy, sessiondpb.Sessiond_MergePlan_FullMethodName, shared.MergePlanRequest{
-		ForkA:           mergeRef(forkA, statusA),
-		ForkB:           mergeRef(forkB, statusB),
+		ForkA:           forkRef(forkA, statusA),
+		ForkB:           forkRef(forkB, statusB),
 		Resolutions:     opts.Resolutions,
 		IgnoreUntracked: opts.IgnoreUntracked,
-		UntrackedA:      pendingUntracked(forkA, statusA.PendingChanges),
-		UntrackedB:      pendingUntracked(forkB, statusB.PendingChanges),
-	}, &plan); err != nil {
+		UntrackedA:      untrackedA,
+		UntrackedB:      untrackedB,
+	}, &planResp); err != nil {
 		return err
 	}
+	if planResp.Error != "" {
+		if planResp.Code == shared.ErrCodeUntrackedChanges {
+			for _, item := range append(append([]shared.UntrackedItem(nil), untrackedA...), untrackedB...) {
+				fmt.Fprintf(out, "untracked %s:%s (%s) on %s\n", item.Kind, item.Target, item.Detail, item.MachineID)
+			}
+			return fmt.Errorf("merge: %s (commit the changes or pass --ignore-untracked)", planResp.Error)
+		}
+		return fmt.Errorf("merge: %s", planResp.Error)
+	}
+	plan := planResp.Plan
 	printMergePlan(out, plan)
 
 	if opts.DryRun {
@@ -167,6 +180,9 @@ func mergeFlow(ctx context.Context, vx vxClient, opts mergeOptions, out io.Write
 		CheckpointID: plan.BaseCheckpointID,
 	}, &cpResp); err != nil {
 		return err
+	}
+	if cpResp.Error != "" {
+		return fmt.Errorf("merge: %s", cpResp.Error)
 	}
 	basePoint := cpResp.Checkpoint.PointID
 	if basePoint == "" {
@@ -212,10 +228,10 @@ func fetchForkStatus(ctx context.Context, vx vxClient, machineID string) (shared
 	return status, nil
 }
 
-// mergeRef returns the reference merge planning should use for a fork. A fork
-// with no checkpoint of its own is represented by its parent checkpoint, so a
-// fork that has not committed anything can still be merged.
-func mergeRef(machineID string, status shared.SessionStatusResponse) string {
+// forkRef returns the reference planning should use for a fork. A fork with no
+// checkpoint of its own is represented by its parent checkpoint, so a fork that
+// has not committed anything can still be merged or diffed.
+func forkRef(machineID string, status shared.SessionStatusResponse) string {
 	if status.LastCheckpointID != nil && *status.LastCheckpointID != "" {
 		return machineID
 	}

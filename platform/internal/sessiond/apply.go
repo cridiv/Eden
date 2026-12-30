@@ -379,9 +379,16 @@ func applyPackage(ctx context.Context, runner processRunner, workdir, target str
 	if !ok || manager == "" || name == "" {
 		return fmt.Errorf("target must be <manager>:<name>")
 	}
-	version := actionStringField(value, "version")
 	switch manager {
 	case "npm":
+		if actionBoolField(value, "removed") {
+			out, err := runner.Run(ctx, workdir, "npm", []string{"uninstall", "--no-save", "--no-package-lock", name}, nil)
+			if err != nil {
+				return fmt.Errorf("npm uninstall %s: %w: %s", name, err, strings.TrimSpace(out))
+			}
+			return nil
+		}
+		version := actionStringField(value, "version")
 		if version == "" {
 			return fmt.Errorf("missing version")
 		}
@@ -609,6 +616,15 @@ func actionStringField(v any, key string) string {
 		return s
 	}
 	return ""
+}
+
+func actionBoolField(v any, key string) bool {
+	if m, ok := valueMap(v); ok {
+		if b, ok := m[key].(bool); ok {
+			return b
+		}
+	}
+	return false
 }
 
 func decodeActionValue[T any](v any) (T, error) {

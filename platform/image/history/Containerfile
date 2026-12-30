@@ -1,0 +1,14 @@
+# Host service image for eden-history: the history engine run as a Virtax host
+# service (by platform/cmd/eden-history-host).
+#
+# Build after cross-compiling the static Linux binary:
+#   GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build \
+#     -o platform/bin/eden-history ./platform/cmd/eden-history-host
+#   docker build -f platform/image/history/Containerfile platform/bin
+#
+# The worker unpacks the image under
+# /var/lib/virtax/services/host/eden-history/files and runs it on the host,
+# so `git merge-file` uses the host's git.
+FROM scratch
+COPY --chmod=755 eden-history /bin/eden-history
+ENTRYPOINT ["/bin/eden-history"]

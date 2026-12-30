@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"eden/shared"
@@ -99,11 +100,11 @@ func TestDiffAndMergePlanProxy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Diff: %v", err)
 	}
-	var diffResp shared.DiffResponse
+	var diffResp shared.SessionDiffResponse
 	if err := json.Unmarshal(diffEnv.GetJson(), &diffResp); err != nil {
 		t.Fatal(err)
 	}
-	if diffResp.BaseCheckpointID != wantDiff.BaseCheckpointID {
+	if diffResp.Error != "" || diffResp.Diff.BaseCheckpointID != wantDiff.BaseCheckpointID {
 		t.Fatalf("diff = %+v", diffResp)
 	}
 
@@ -112,11 +113,64 @@ func TestDiffAndMergePlanProxy(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MergePlan: %v", err)
 	}
-	var plan shared.MergePlan
-	if err := json.Unmarshal(planEnv.GetJson(), &plan); err != nil {
+	var planResp shared.SessionMergePlanResponse
+	if err := json.Unmarshal(planEnv.GetJson(), &planResp); err != nil {
 		t.Fatal(err)
 	}
-	if plan.BaseCheckpointID != "cp-base" || len(plan.ServicesToRestart) != 1 {
-		t.Fatalf("plan = %+v", plan)
+	if planResp.Error != "" || planResp.Plan.BaseCheckpointID != "cp-base" || len(planResp.Plan.ServicesToRestart) != 1 {
+		t.Fatalf("plan = %+v", planResp)
+	}
+}
+
+func TestProxyReturnsHistoryErrorsInEnvelope(t *testing.T) {
+	history := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusConflict)
+		_ = json.NewEncoder(w).Encode(shared.APIError{
+			Code:    shared.ErrCodeUntrackedChanges,
+			Message: "merge blocked: 1 untracked change(s) must be committed or ignored",
+		})
+	}))
+	defer history.Close()
+
+	srv := NewServer()
+	srv.cfg.History = history.URL
+
+	planReq, _ := encodeEnvelope(shared.MergePlanRequest{ForkA: "mch_a", ForkB: "mch_b"})
+	planEnv, err := srv.MergePlan(context.Background(), planReq)
+	if err != nil {
+		t.Fatalf("MergePlan should return an envelope, not a gRPC error: %v", err)
+	}
+	var planResp shared.SessionMergePlanResponse
+	if err := json.Unmarshal(planEnv.GetJson(), &planResp); err != nil {
+		t.Fatal(err)
+	}
+	if planResp.Code != shared.ErrCodeUntrackedChanges || !strings.Contains(planResp.Error, "UNTRACKED_CHANGES") {
+		t.Fatalf("plan error = %+v", planResp)
+	}
+
+	diffReq, _ := encodeEnvelope(shared.DiffRequest{A: "mch_a", B: "mch_b"})
+	diffEnv, err := srv.Diff(context.Background(), diffReq)
+	if err != nil {
+		t.Fatalf("Diff should return an envelope, not a gRPC error: %v", err)
+	}
+	var diffResp shared.SessionDiffResponse
+	if err := json.Unmarshal(diffEnv.GetJson(), &diffResp); err != nil {
+		t.Fatal(err)
+	}
+	if diffResp.Code != shared.ErrCodeUntrackedChanges || diffResp.Error == "" {
+		t.Fatalf("diff error = %+v", diffResp)
+	}
+
+	cpReq, _ := encodeEnvelope(shared.SessionCheckpointRequest{CheckpointID: "cp_missing"})
+	cpEnv, err := srv.Checkpoint(context.Background(), cpReq)
+	if err != nil {
+		t.Fatalf("Checkpoint should return an envelope, not a gRPC error: %v", err)
+	}
+	var cpResp shared.SessionCheckpointResponse
+	if err := json.Unmarshal(cpEnv.GetJson(), &cpResp); err != nil {
+		t.Fatal(err)
+	}
+	if cpResp.Code != shared.ErrCodeUntrackedChanges || cpResp.Error == "" {
+		t.Fatalf("checkpoint error = %+v", cpResp)
 	}
 }

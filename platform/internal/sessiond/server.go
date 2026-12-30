@@ -411,11 +411,16 @@ func (s *Server) History(ctx context.Context, env *sessiondpb.Envelope) (*sessio
 	if historyURL == "" {
 		return nil, status.Error(codes.FailedPrecondition, "history: history URL is not configured")
 	}
-	lineage, err := newHistoryClient(historyURL).Lineage(ctx, machineID)
+	history := newHistoryClient(historyURL)
+	lineage, err := history.Lineage(ctx, machineID)
 	if err != nil {
 		return nil, status.Errorf(codes.Unavailable, "history: %v", err)
 	}
-	return encodeEnvelope(shared.SessionHistoryResponse{Checkpoints: lineage.Checkpoints})
+	commits, err := history.ListCommits(ctx, machineID)
+	if err != nil {
+		return nil, status.Errorf(codes.Unavailable, "history commits: %v", err)
+	}
+	return encodeEnvelope(shared.SessionHistoryResponse{Commits: commits, Checkpoints: lineage.Checkpoints})
 }
 
 // Commit records the pending changes as a commit.
@@ -437,9 +442,10 @@ func (s *Server) Diff(ctx context.Context, env *sessiondpb.Envelope) (*sessiondp
 	}
 	resp, err := newHistoryClient(historyURL).Diff(ctx, req)
 	if err != nil {
-		return nil, status.Errorf(codes.Unavailable, "diff: %v", err)
+		message, code := sessionError(err)
+		return encodeEnvelope(shared.SessionDiffResponse{Error: message, Code: code})
 	}
-	return encodeEnvelope(resp)
+	return encodeEnvelope(shared.SessionDiffResponse{Diff: resp})
 }
 
 // MergePlan proxies a merge plan request through sessiond.
@@ -456,9 +462,10 @@ func (s *Server) MergePlan(ctx context.Context, env *sessiondpb.Envelope) (*sess
 	}
 	plan, err := newHistoryClient(historyURL).MergePlan(ctx, req)
 	if err != nil {
-		return nil, status.Errorf(codes.Unavailable, "merge plan: %v", err)
+		message, code := sessionError(err)
+		return encodeEnvelope(shared.SessionMergePlanResponse{Error: message, Code: code})
 	}
-	return encodeEnvelope(plan)
+	return encodeEnvelope(shared.SessionMergePlanResponse{Plan: plan})
 }
 
 // Checkpoint proxies a checkpoint lookup through sessiond so the CLI can
@@ -479,9 +486,21 @@ func (s *Server) Checkpoint(ctx context.Context, env *sessiondpb.Envelope) (*ses
 	}
 	cp, err := newHistoryClient(historyURL).GetCheckpoint(ctx, req.CheckpointID)
 	if err != nil {
-		return nil, status.Errorf(codes.Unavailable, "checkpoint: %v", err)
+		message, code := sessionError(err)
+		return encodeEnvelope(shared.SessionCheckpointResponse{Error: message, Code: code})
 	}
 	return encodeEnvelope(shared.SessionCheckpointResponse{Checkpoint: cp})
+}
+
+// sessionError splits a history failure into a message and an APIError code so
+// proxy handlers can return them in the response envelope: Virtax's
+// Inside/Call does not preserve guest gRPC error messages.
+func sessionError(err error) (message, code string) {
+	var apiErr shared.APIError
+	if errors.As(err, &apiErr) {
+		return apiErr.Error(), apiErr.Code
+	}
+	return err.Error(), ""
 }
 
 func encodeEnvelope(v any) (*sessiondpb.Envelope, error) {

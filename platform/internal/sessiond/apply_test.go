@@ -122,6 +122,7 @@ func TestApplyAndRunTests(t *testing.T) {
 			{Kind: "delete_file", Target: "obsolete.txt"},
 			{Kind: "write_lockfile", Target: "package-lock.json", Value: map[string]any{"sha256": hash(lockData)}},
 			{Kind: "install_package", Target: "npm:nodemailer", Value: map[string]any{"version": "6.9.15"}},
+			{Kind: "install_package", Target: "npm:left-pad", Value: map[string]any{"removed": true}},
 			{Kind: "apply_row", Target: "orders", Value: shared.RowChange{
 				Table: "orders",
 				PK:    map[string]any{"id": 1},
@@ -170,6 +171,11 @@ func TestApplyAndRunTests(t *testing.T) {
 		t.Fatalf("npm install not run; calls=%+v", runner.calls)
 	} else if filepath.ToSlash(call.dir) != filepath.ToSlash(app) {
 		t.Fatalf("npm dir = %q, want %q", call.dir, app)
+	}
+	if call, ok := runner.find("npm", "uninstall --no-save --no-package-lock left-pad"); !ok {
+		t.Fatalf("npm uninstall not run; calls=%+v", runner.calls)
+	} else if filepath.ToSlash(call.dir) != filepath.ToSlash(app) {
+		t.Fatalf("npm uninstall dir = %q, want %q", call.dir, app)
 	}
 	if call, ok := runner.find("psql", "ALTER TABLE orders"); !ok {
 		t.Fatalf("migration psql not run; calls=%+v", runner.calls)

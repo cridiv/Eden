@@ -174,6 +174,9 @@ host service (the real `eden-history` server is Engineer 1's work):
 - **CLI** (git-style, machine is positional): `status`, `commit -m`,
   `checkpoint -m`, `fork <point|cp_...> <name> [--machine <proxy>]`, `log [--oneline|--json]`,
   `diff <a> <b> [--stat] [--machine]`, `merge <a> <b> --into <name> [--dry-run] [--resolve ...]`.
+  `sessiond.History` now returns both commits (`GET /v1/commits?machineId=`) and
+  checkpoints, so `eden log` shows each commit's `why`/`tests` (newest first)
+  paired with its checkpoint/point; `--oneline` prints one line per commit.
   `eden fork` accepts a Virtax `pnt_...` directly or an Eden `cp_...` resolved via
   `sessiond.Checkpoint` on the `--machine` proxy (tested in `fork_test.go` and live).
   `sessiond.Apply` (files, lockfiles, packages, migrations, rows, services using the proposed G5 vocabulary)
@@ -183,11 +186,25 @@ host service (the real `eden-history` server is Engineer 1's work):
   `MergePlanRequest.UntrackedA/UntrackedB` (so the planner's `UNTRACKED_CHANGES` check
   blocks uncommitted work unless `--ignore-untracked` is set), and represents an untouched
   fork (no own checkpoint yet) by its `parentCheckpointId` so the real `FindCommonBase`
-  can resolve it. It is a full orchestrator: `MergePlan` via sessiond → `sessiond.Checkpoint`
+  can resolve it. `eden diff <a> <b>` uses the same `Status`/parent-checkpoint ref
+  handling. `sessiond` proxies (`Diff`, `MergePlan`, `Checkpoint`) return history errors
+  in response envelopes (`SessionDiffResponse`, `SessionMergePlanResponse`,
+  `SessionCheckpointResponse` with `Error`/`Code`) because Virtax's `Inside/Call`
+  hides guest gRPC error text; `eden merge` prints the untracked items and
+  `--ignore-untracked` hint on `UNTRACKED_CHANGES`. It is a full orchestrator: `MergePlan` via sessiond → `sessiond.Checkpoint`
   resolves `baseCheckpointId` to its Virtax point → fork base → `Apply` → `RunTests` →
   capture and seal a checkpoint on the merged fork. A fork that fails to apply or pass tests
   is kept and reported; nothing is checkpointed. Covered by `merge_test.go` with a fake
   `vxClient`/sessiond (success order, dry-run, conflicts, missing point, apply/test/seal failures).
+- **Real history host service**: `platform/cmd/eden-history-host` runs the `history`
+  engine as a Virtax host service: it parses Virtax's `--listen` (bare address →
+  port 80), `--config` (optional JSON `{dataDir, staticWhoIs}`, data defaults
+  beside config), and `--worker` (gRPC `virtax.cluster.Hosted/WhoIs` over the
+  worker's unix socket for caller identity; `NoSuchCaller` → `ErrUnknownCaller`).
+  Image: `platform/image/history/Containerfile` (`FROM scratch`, static binary;
+  runs on the host, so host `git` serves `git merge-file`). Verified live on
+  `red-pine`: guest traffic arrives from `10.64.0.x`, whoIs resolves the real
+  machine id, and checkpoint/commit/log/diff/merge are 200/201.
 - **Demo app** (`platform/examples/demo-app`): Node + Postgres app (`src/db.js`,
   `src/server.js`, `src/worker.js`, `src/checkout.js`), `migrations/001_init.sql`
   (with `REPLICA IDENTITY FULL`), `test/checkout.test.js` (`node --test`), and
@@ -224,43 +241,32 @@ Merge engine building blocks added in `9bdc54c` (`history/lineage.go`,
   temp dir; clean → merged bytes + SHA-256; conflict → count + preview; binary →
   flagged) and `MergeTextBlobs` (load blobs, merge, store merged blob).
 
-Still open on the history side: `POST /v1/diff` and `POST /v1/merge/plan` return
-501 because `historyd` still calls `history.NewServer(db, blobs, resolver)`
-without `WithDiffFunc`/`WithMergePlanFunc`; no planner/action assembly yet;
-`lineage.go`/`merge_text.go` have no tests yet.
+The planner is wired (`c5bce61`): `history/diff.go` + `history/planner.go` provide
+`Planner.Diff` and `Planner.PlanMerge` (three-way compare of files, lockfiles,
+packages, migrations, rows and services; G5 actions; conflict resolution incl.
+custom; `UNTRACKED_CHANGES` gate; sorted `MigrationsInOrder`/`ServicesToRestart`),
+and `historyd` passes them via `WithDiffFunc`/`WithMergePlanFunc`.
+`history/db_merge.go` adds SQL row builders and migration ordering helpers
+(`OrderMigrations`, `BuildRowStatements`, `ApplyDBMerge*`, not yet called by the
+planner). `history/pgcapture` (with `dff023b` LSN fixes) is wired into
+`sessiond` (`platform/internal/sessiond/pg.go`: Configure start, before-capture
+boundary, live rows in Status, rows at Seal, slot reset on fork).
 
-#### Next asks after `9bdc54c`
+Remaining gaps on the history side:
 
-1. **Wire the diff/merge-plan planner** (`WithDiffFunc`, `WithMergePlanFunc`)
-   using `FindCommonBase` + `MergeTextBlobs` and emit G5 actions. Until then
-   the real history cannot replace the mock `eden-history` host service; our
-   `eden merge` orchestrator and live cluster path already expect only the
-   `/v1/merge/plan` response shape.
-2. **Untouched fork fallback in `ResolveCheckpoint`.** A fork that has no
-   checkpoint of its own (no commits since forking) returns `NOT_FOUND` from
-   `LatestCheckpointByMachine`. The CLI now works around this by sending the
-   fork's `parentCheckpointId` (from `sessiond.Status`) as the plan ref; direct
-   API callers should still get the recorded
-   `machines.parent_checkpoint_id` (written by `POST /v1/lineage` from the
-   `after-start-from-point` hook) as the fork tip, or a clear error. Also prefer
-   the latest *complete* checkpoint when the newest one is incomplete.
-3. **`git` in the historyd host image.** `MergeTextBytes` execs
-   `git merge-file`, so the image/container running `historyd` must include
-   `git` (the mock image is `FROM scratch`).
-4. **Host-service caller identity (Virtax 0.1.22).** Virtax starts every host
-   service with `--listen=<addr> --config=<path-to-JSON-file> --worker=<unix
-   socket>` (not our own CLI flags, and `--config` is a file path). The worker
-   serves gRPC `virtax.cluster.Hosted` (`platform/.virtax/package/proto/virtax/
-   cluster/hosted.proto`) on that socket with `WhoIs(WhoIsRequest{address})
-   returns Placed` (`NoSuchCaller` when none) and `Call(...)` to guest services.
-   So historyd should resolve the HTTP caller's source address through
-   `Hosted.WhoIs` over `--worker` rather than an HTTP `?ip=` endpoint, and parse
-   Virtax's flags. Confirm whether guest → host-service traffic at
-   `169.254.169.254` preserves the guest source IP; if it is NATed, fall back to
-   `-static-whois` for the demo (`ip=machineId` for each running machine).
-5. **Still open contracts:** G10 (`TestCommands` on `shared.MergePlan`), G8
-   (importable `pgcapture`), and tests for `lineage`/`merge_text` using
-   `shared/fixtures`.
+- **Untouched fork fallback in `ResolveCheckpoint`** is still missing for direct
+  API callers: a machine with no checkpoints returns `NOT_FOUND` from
+  `LatestCheckpointByMachine`. Our CLI avoids this by passing the fork's
+  `parentCheckpointId` (from `sessiond.Status`) as the merge/diff ref; the API
+  should still fall back to `machines.parent_checkpoint_id` and prefer the
+  latest *complete* checkpoint.
+- **No tests in `history/` or `pgcapture`** yet (lineage, diff, planner,
+  merge_text, db_merge, pgcapture), including the `shared/fixtures` cases.
+- **G10** `TestCommands` on `shared.MergePlan` still absent; `sessiond.RunTests`
+  uses the merged manifest's `test` command only.
+- One edge to watch in `sessiond.Seal`: with the new `Since` semantics (up to the
+  current WAL LSN), rows committed between `before-capture` and `Seal` could be
+  included even though they are after the point snapshot.
 
 ### History HTTP API expected by `sessiond`
 
@@ -269,6 +275,7 @@ without `WithDiffFunc`/`WithMergePlanFunc`; no planner/action assembly yet;
 | `POST /v1/blobs` | raw file bytes (`application/octet-stream`) | `shared.PutBlobResponse` (`sha256`, `size`) |
 | `GET /v1/blobs/{sha256}` | — | raw file bytes |
 | `POST /v1/commits` | `shared.CreateCommitRequest` | any 2xx |
+| `GET /v1/commits?machineId=` | — | `{"commits":[shared.Commit,...]}` |
 | `POST /v1/checkpoints` | `shared.CreateCheckpointRequest` | any 2xx |
 | `GET /v1/checkpoints/{id}` | — | `shared.Checkpoint` |
 | `GET /v1/lineage/{machineId}` | — | `shared.LineageResponse` |
@@ -286,7 +293,7 @@ These are the remaining shared-contract decisions; proposed shapes are what
 
 | # | Ask | Proposed resolution | Blocks |
 | --- | --- | --- | --- |
-| **G4** | Blob download + commit listing for history | Add `GET /v1/blobs/{sha256}` → raw bytes (`application/octet-stream`; 404 on missing). For commits: add `commits []Commit` to `shared.LineageResponse` (or `GET /v1/commits?machine=<id>` → `{"commits":[...]}`). | `sessiond.Apply` file writes; `eden log` commit subjects; `SessionHistoryResponse.Commits` |
+| **G4** | Blob download + commit listing for history | **Resolved:** history serves `GET /v1/blobs/{sha256}` and `GET /v1/commits?machineId=`; `sessiond.Apply` downloads blobs and `sessiond.History`/`eden log` read commits. | — |
 | **G5** | `MergeAction.Kind` vocabulary for `Apply` | Use `Target` + `Value` as: `write_file` (target relative path, `{sha256, executable}`), `delete_file`, `write_lockfile` (target path, `{sha256}`), `install_package` (target `"npm:name"`, `{version}`), `run_migration` (target path, `{sha256, orderKey}`), `apply_row` (target table, `shared.RowChange`), `add_service` (target name, `shared.ServiceSpec`), `remove_service`, `restart_service`. `MigrationsInOrder`/`ServicesToRestart` may stay as display/derived fields. | `sessiond.Apply`; `eden merge` apply |
 | **G8** | Postgres capture package boundary (PLAN puts decoding inside `sessiond`, but `history/internal` is private to `history/`) | Export an importable package `eden/history/pgcapture` (or `shared/pgcapture`) with: `Start(ctx, dsn, dir) (*Capture, error)`, `Boundary(ctx) (lsn string, err error)` (recorded in `before-capture`), `Since(ctx, lsn) (rows []shared.RowChange, nextLSN string, err error)`, `Close()`. `sessiond` runs it in the background and calls `Boundary` in the hook. | Row capture/merge; `Database.Rows` |
 | **G10** | Tests from base/A/B for verify | Add `TestCommands []string` to `shared.MergePlan` (deduped test commands from base, A, B manifests), or tell us to use the merged manifest's `test` only. CLI passes them in `SessionRunTestsRequest.Commands`. | `sessiond.RunTests`; `eden merge` verify step |

@@ -79,6 +79,9 @@ func forkFromRef(ctx context.Context, vx vxClient, ref, proxyRef, name string) (
 		}, &resp); err != nil {
 			return "", err
 		}
+		if resp.Error != "" {
+			return "", fmt.Errorf("fork: %s", resp.Error)
+		}
 		pointID = resp.Checkpoint.PointID
 		if pointID == "" {
 			return "", fmt.Errorf("fork: checkpoint %s has no Virtax point", ref)

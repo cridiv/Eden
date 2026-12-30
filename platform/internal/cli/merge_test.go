@@ -60,18 +60,21 @@ func (f *fakeVx) Close() error {
 type mergeFake struct {
 	*fakeVx
 
-	plan      shared.MergePlan
-	planErr   error
-	basePoint string
-	cpErr     error
-	apply     shared.SessionApplyResponse
-	applyErr  error
-	tests     shared.SessionRunTestsResponse
-	testsErr  error
-	seal      shared.Checkpoint
-	sealErr   error
-	statuses  map[string]shared.SessionStatusResponse
-	requests  map[string][]byte
+	plan         shared.MergePlan
+	planErr      error
+	planRespErr  string
+	planRespCode string
+	basePoint    string
+	cpErr        error
+	cpRespErr    string
+	apply        shared.SessionApplyResponse
+	applyErr     error
+	tests        shared.SessionRunTestsResponse
+	testsErr     error
+	seal         shared.Checkpoint
+	sealErr      error
+	statuses     map[string]shared.SessionStatusResponse
+	requests     map[string][]byte
 }
 
 func ptrString(s string) *string { return &s }
@@ -128,7 +131,11 @@ func (f *mergeFake) CallGuest(_ context.Context, machineID, _ string, method str
 		if f.planErr != nil {
 			return nil, f.planErr
 		}
-		resp = f.plan
+		if f.planRespErr != "" {
+			resp = shared.SessionMergePlanResponse{Error: f.planRespErr, Code: f.planRespCode}
+		} else {
+			resp = shared.SessionMergePlanResponse{Plan: f.plan}
+		}
 	case sessiondpb.Sessiond_Checkpoint_FullMethodName:
 		if f.cpErr != nil {
 			return nil, f.cpErr
@@ -137,13 +144,17 @@ func (f *mergeFake) CallGuest(_ context.Context, machineID, _ string, method str
 		if err := json.Unmarshal(env.GetJson(), &req); err != nil {
 			return nil, err
 		}
-		resp = shared.SessionCheckpointResponse{Checkpoint: shared.Checkpoint{
-			ID:        req.CheckpointID,
-			CommitID:  "c_base",
-			MachineID: "mch_base",
-			PointID:   f.basePoint,
-			Complete:  true,
-		}}
+		if f.cpRespErr != "" {
+			resp = shared.SessionCheckpointResponse{Error: f.cpRespErr, Code: shared.ErrCodeNotFound}
+		} else {
+			resp = shared.SessionCheckpointResponse{Checkpoint: shared.Checkpoint{
+				ID:        req.CheckpointID,
+				CommitID:  "c_base",
+				MachineID: "mch_base",
+				PointID:   f.basePoint,
+				Complete:  true,
+			}}
+		}
 	case sessiondpb.Sessiond_Apply_FullMethodName:
 		if f.applyErr != nil {
 			return nil, f.applyErr
@@ -618,6 +629,67 @@ func TestMergeFlowBothForksUntouchedUseParentCheckpoint(t *testing.T) {
 	}
 	if req.ForkA != "cp_base" || req.ForkB != "cp_base" {
 		t.Fatalf("forks = %q, %q, want both cp_base", req.ForkA, req.ForkB)
+	}
+}
+
+func TestMergeFlowPlanErrorEnvelope(t *testing.T) {
+	f := newMergeFake()
+	after := "bbb"
+	f.statuses["mch_b"] = shared.SessionStatusResponse{
+		MachineID:        "mch_b",
+		LastCheckpointID: ptrString("cp_b1"),
+		PendingChanges:   shared.ChangeSet{Files: []shared.FileChange{{Path: "src/new.js", After: &after}}},
+	}
+	f.planRespErr = "UNTRACKED_CHANGES: merge blocked: 1 untracked change(s) must be committed or ignored"
+	f.planRespCode = shared.ErrCodeUntrackedChanges
+	var out bytes.Buffer
+
+	err := mergeFlow(context.Background(), f, defaultMergeOptions(), &out)
+	if err == nil || !strings.Contains(err.Error(), "UNTRACKED_CHANGES") || !strings.Contains(err.Error(), "--ignore-untracked") {
+		t.Fatalf("err = %v", err)
+	}
+	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_b"),
+		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
+	})
+	if !strings.Contains(out.String(), "untracked file:src/new.js (added) on mch_b") {
+		t.Fatalf("output missing untracked item: %q", out.String())
+	}
+}
+
+func TestMergeFlowCheckpointEnvelopeError(t *testing.T) {
+	f := newMergeFake()
+	f.cpRespErr = "NOT_FOUND: checkpoint or machine not found"
+	var out bytes.Buffer
+
+	err := mergeFlow(context.Background(), f, defaultMergeOptions(), &out)
+	if err == nil || !strings.Contains(err.Error(), "NOT_FOUND") {
+		t.Fatalf("err = %v", err)
+	}
+	assertCalls(t, f.calls, []string{
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Status_FullMethodName, "mch_b"),
+		sessiondCall(sessiondpb.Sessiond_MergePlan_FullMethodName, "mch_a"),
+		sessiondCall(sessiondpb.Sessiond_Checkpoint_FullMethodName, "mch_a"),
+	})
+}
+
+func TestForkRef(t *testing.T) {
+	cases := []struct {
+		name   string
+		status shared.SessionStatusResponse
+		want   string
+	}{
+		{name: "no checkpoints", status: shared.SessionStatusResponse{}, want: "mch_a"},
+		{name: "own checkpoint", status: shared.SessionStatusResponse{LastCheckpointID: ptrString("cp_a1")}, want: "mch_a"},
+		{name: "untouched fork", status: shared.SessionStatusResponse{ParentCheckpointID: ptrString("cp_base")}, want: "cp_base"},
+		{name: "own checkpoint wins", status: shared.SessionStatusResponse{LastCheckpointID: ptrString("cp_a1"), ParentCheckpointID: ptrString("cp_base")}, want: "mch_a"},
+	}
+	for _, tc := range cases {
+		if got := forkRef("mch_a", tc.status); got != tc.want {
+			t.Fatalf("%s: forkRef = %q, want %q", tc.name, got, tc.want)
+		}
 	}
 }
 

@@ -137,8 +137,30 @@ type SessionCheckpointRequest struct {
 }
 
 // SessionCheckpointResponse is returned by sessiond Checkpoint.
+// Virtax's Inside/Call hides guest gRPC error messages, so a history error is
+// returned in Error (with Code from shared.APIError when available) instead of
+// as a gRPC status.
 type SessionCheckpointResponse struct {
 	Checkpoint Checkpoint `json:"checkpoint"`
+	Error      string     `json:"error,omitempty"`
+	Code       string     `json:"code,omitempty"`
+}
+
+// SessionDiffResponse is returned by sessiond Diff.
+// A history error is returned in Error instead of as a gRPC status.
+type SessionDiffResponse struct {
+	Diff  DiffResponse `json:"diff"`
+	Error string       `json:"error,omitempty"`
+	Code  string       `json:"code,omitempty"`
+}
+
+// SessionMergePlanResponse is returned by sessiond MergePlan.
+// A history error (for example UNTRACKED_CHANGES or UNRELATED_MACHINES) is
+// returned in Error instead of as a gRPC status.
+type SessionMergePlanResponse struct {
+	Plan  MergePlan `json:"plan"`
+	Error string    `json:"error,omitempty"`
+	Code  string    `json:"code,omitempty"`
 }
 
 // SessionHistoryRequest is sent to sessiond History so the CLI can read history via a running VM.

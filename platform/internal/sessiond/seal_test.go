@@ -52,6 +52,8 @@ func TestSealUploadsToHistory(t *testing.T) {
 			_, _ = w.Write([]byte(`{}`))
 		case r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/v1/lineage/"):
 			_ = json.NewEncoder(w).Encode(shared.LineageResponse{MachineID: "mch_test", Checkpoints: checkpoints})
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/commits":
+			_ = json.NewEncoder(w).Encode(map[string]any{"commits": commits})
 		default:
 			http.NotFound(w, r)
 		}
@@ -182,6 +184,9 @@ func TestSealUploadsToHistory(t *testing.T) {
 	}
 	if len(hist.Checkpoints) != 2 || hist.Checkpoints[0].ID != cp.ID || hist.Checkpoints[1].Complete {
 		t.Fatalf("history checkpoints = %+v", hist.Checkpoints)
+	}
+	if len(hist.Commits) == 0 || hist.Commits[0].ID != commit.ID || hist.Commits[0].Why != "base" {
+		t.Fatalf("history commits = %+v", hist.Commits)
 	}
 
 	// A fork inherits the sealed baseline from the point snapshot, so only the

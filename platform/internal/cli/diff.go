@@ -55,13 +55,24 @@ func runDiff(args []string) error {
 	defer vx.Close()
 
 	refA, refB := positional[0], positional[1]
+	proxyA, proxyB := "", ""
 	aID, aIsMachine := resolveIfMachine(ctx, vx, refA)
 	if aIsMachine {
-		refA = aID
+		status, err := fetchForkStatus(ctx, vx, aID)
+		if err != nil {
+			return err
+		}
+		refA = forkRef(aID, status)
+		proxyA = aID
 	}
 	bID, bIsMachine := resolveIfMachine(ctx, vx, refB)
 	if bIsMachine {
-		refB = bID
+		status, err := fetchForkStatus(ctx, vx, bID)
+		if err != nil {
+			return err
+		}
+		refB = forkRef(bID, status)
+		proxyB = bID
 	}
 
 	proxy := ""
@@ -70,40 +81,44 @@ func runDiff(args []string) error {
 		if err != nil {
 			return err
 		}
-	} else if aIsMachine {
-		proxy = refA
-	} else if bIsMachine {
-		proxy = refB
+	} else if proxyA != "" {
+		proxy = proxyA
+	} else if proxyB != "" {
+		proxy = proxyB
 	} else {
 		return fmt.Errorf("diff: pass a running machine as one ref or --machine <name>")
 	}
 
-	var resp shared.DiffResponse
+	var resp shared.SessionDiffResponse
 	if err := callSessiond(ctx, vx, proxy, sessiondpb.Sessiond_Diff_FullMethodName, shared.DiffRequest{
 		A: refA,
 		B: refB,
 	}, &resp); err != nil {
 		return err
 	}
+	if resp.Error != "" {
+		return fmt.Errorf("diff: %s", resp.Error)
+	}
+	diff := resp.Diff
 
 	if stat {
-		fmt.Printf("base %s\n", resp.BaseCheckpointID)
-		fmt.Printf("A: %s\n", changeCounts(resp.OnlyA))
-		fmt.Printf("B: %s\n", changeCounts(resp.OnlyB))
-		fmt.Printf("conflicts: %d\n", len(resp.Conflicts))
+		fmt.Printf("base %s\n", diff.BaseCheckpointID)
+		fmt.Printf("A: %s\n", changeCounts(diff.OnlyA))
+		fmt.Printf("B: %s\n", changeCounts(diff.OnlyB))
+		fmt.Printf("conflicts: %d\n", len(diff.Conflicts))
 		return nil
 	}
 
-	fmt.Printf("base checkpoint %s\n", resp.BaseCheckpointID)
+	fmt.Printf("base checkpoint %s\n", diff.BaseCheckpointID)
 	fmt.Printf("only %s:\n", positional[0])
-	printChangeLines(resp.OnlyA)
+	printChangeLines(diff.OnlyA)
 	fmt.Printf("only %s:\n", positional[1])
-	printChangeLines(resp.OnlyB)
-	if len(resp.Conflicts) == 0 {
+	printChangeLines(diff.OnlyB)
+	if len(diff.Conflicts) == 0 {
 		fmt.Println("conflicts: none")
 	} else {
 		fmt.Println("conflicts:")
-		printConflicts(os.Stdout, resp.Conflicts)
+		printConflicts(os.Stdout, diff.Conflicts)
 	}
 	return nil
 }

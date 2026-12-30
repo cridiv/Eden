@@ -57,6 +57,17 @@ func (h *historyClient) Lineage(ctx context.Context, machineID string) (shared.L
 	return out, nil
 }
 
+func (h *historyClient) ListCommits(ctx context.Context, machineID string) ([]shared.Commit, error) {
+	var out struct {
+		Commits []shared.Commit `json:"commits"`
+	}
+	path := "/v1/commits?machineId=" + url.QueryEscape(machineID)
+	if err := h.do(ctx, http.MethodGet, path, nil, "", &out); err != nil {
+		return nil, err
+	}
+	return out.Commits, nil
+}
+
 func (h *historyClient) GetCheckpoint(ctx context.Context, checkpointID string) (shared.Checkpoint, error) {
 	var out shared.Checkpoint
 	path := "/v1/checkpoints/" + url.PathEscape(checkpointID)
@@ -87,7 +98,7 @@ func (h *historyClient) GetBlob(ctx context.Context, sha string) ([]byte, error)
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		var apiErr shared.APIError
 		if json.Unmarshal(data, &apiErr) == nil && apiErr.Code != "" {
-			return nil, fmt.Errorf("history %s: %s", path, apiErr.Error())
+			return nil, fmt.Errorf("history %s: %w", path, apiErr)
 		}
 		return nil, fmt.Errorf("history %s: %s", path, resp.Status)
 	}
@@ -155,7 +166,7 @@ func (h *historyClient) do(ctx context.Context, method, path string, body []byte
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		var apiErr shared.APIError
 		if json.Unmarshal(data, &apiErr) == nil && apiErr.Code != "" {
-			return fmt.Errorf("history %s: %s", path, apiErr.Error())
+			return fmt.Errorf("history %s: %w", path, apiErr)
 		}
 		return fmt.Errorf("history %s: %s: %s", path, resp.Status, strings.TrimSpace(string(data)))
 	}
