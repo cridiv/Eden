@@ -9,8 +9,7 @@
 #
 # Replace the ttl.sh image tags below with durable images you built yourself:
 #   - virtax-sessiond: ./platform/image/Containerfile
-#   - eden-history:    history/cmd/historyd image (must include git for
-#                      `git merge-file`; see README "Next asks after 9bdc54c")
+#   - eden-history:    history/Dockerfile (static /bin/historyd + git)
 
 [release]
 url = "https://storage.googleapis.com/virtax-releases"

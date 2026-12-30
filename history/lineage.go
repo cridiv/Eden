@@ -20,7 +20,9 @@ type LineageResult struct {
 }
 
 // ResolveCheckpoint resolves a reference that may be either a checkpoint ID or a machine ID.
-// When given a machine ID, the machine's latest checkpoint is returned.
+// When given a machine ID, it prefers the latest complete checkpoint, falls back to the latest
+// checkpoint (even if incomplete), and for untouched forks with no checkpoints yet resolves to
+// the machine's recorded parent checkpoint.
 func ResolveCheckpoint(ctx context.Context, db *DB, ref string) (shared.Checkpoint, error) {
 	if db == nil {
 		return shared.Checkpoint{}, errors.New("history db is required")
@@ -41,17 +43,52 @@ func ResolveCheckpoint(ctx context.Context, db *DB, ref string) (shared.Checkpoi
 		return shared.Checkpoint{}, err
 	}
 
+	cp, err = db.LatestCompleteCheckpointByMachine(ctx, ref)
+	if err == nil {
+		return cp, nil
+	}
+	if !errors.Is(err, ErrNotFound) {
+		return shared.Checkpoint{}, err
+	}
+
 	cp, err = db.LatestCheckpointByMachine(ctx, ref)
 	if err == nil {
 		return cp, nil
 	}
+	if !errors.Is(err, ErrNotFound) {
+		return shared.Checkpoint{}, err
+	}
+
+	m, err := db.GetMachine(ctx, ref)
 	if errors.Is(err, ErrNotFound) {
 		return shared.Checkpoint{}, shared.APIError{
 			Code:    shared.ErrCodeNotFound,
 			Message: fmt.Sprintf("checkpoint or machine %q not found", ref),
 		}
 	}
-	return shared.Checkpoint{}, err
+	if err != nil {
+		return shared.Checkpoint{}, err
+	}
+
+	if m.ParentCheckpointID == nil || strings.TrimSpace(*m.ParentCheckpointID) == "" {
+		return shared.Checkpoint{}, shared.APIError{
+			Code:    shared.ErrCodeNotFound,
+			Message: fmt.Sprintf("machine %q has no checkpoints yet", ref),
+		}
+	}
+
+	parentID := strings.TrimSpace(*m.ParentCheckpointID)
+	parent, err := db.GetCheckpoint(ctx, parentID)
+	if errors.Is(err, ErrNotFound) {
+		return shared.Checkpoint{}, shared.APIError{
+			Code:    shared.ErrCodeNotFound,
+			Message: fmt.Sprintf("parent checkpoint %q for machine %q not found", parentID, ref),
+		}
+	}
+	if err != nil {
+		return shared.Checkpoint{}, err
+	}
+	return parent, nil
 }
 
 // FindCommonBase locates the nearest shared ancestor checkpoint (LCA) between refA and refB

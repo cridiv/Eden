@@ -45,7 +45,6 @@ Mvirtax/cluster/ingress.proto=eden/platform/internal/virtax/pb/cluster
 Mvirtax/cluster/access.proto=eden/platform/internal/virtax/pb/cluster
 Mvirtax/cluster/storage.proto=eden/platform/internal/virtax/pb/cluster
 Mvirtax/cluster/changes.proto=eden/platform/internal/virtax/pb/cluster
-Mvirtax/cluster/hosted.proto=eden/platform/internal/virtax/pb/cluster
 Mvirtax/init/guest.proto=eden/platform/internal/virtax/pb/initpb
 Mvirtax/init/init.proto=eden/platform/internal/virtax/pb/initpb
 Meden/sessiond.proto=eden/platform/internal/sessiond/pb
@@ -68,7 +67,6 @@ virtax/cluster/ingress.proto
 virtax/cluster/access.proto
 virtax/cluster/storage.proto
 virtax/cluster/changes.proto
-virtax/cluster/hosted.proto
 virtax/init/guest.proto
 virtax/init/init.proto
 eden/sessiond.proto

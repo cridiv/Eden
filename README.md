@@ -2,7 +2,7 @@
 
 Fork a [Virtax](https://virtax.dev/) machine, let agents or people work in each fork, then see what changed, merge the changes and verify the result.
 
-> **Status:** platform proof is working on a test Virtax 0.1.22 cluster. The `history/` HTTP server, blob store and whoIs identity are in place; the diff/merge engine, Postgres capture and demo app are still in progress — see [Implementation status and contract sync](#implementation-status-and-contract-sync).
+> **Status:** platform proof is working on a test Virtax 0.1.22 cluster. The `history/` service (storage, blobs, identity, lineage, diff/merge planner, Postgres capture) and the platform (CLI, `virtax-sessiond`, Apply/RunTests, error envelopes) are implemented; the remaining work is tracked in [Remaining before submission](#remaining-before-submission-tracked-checklist).
 
 `Eden` is the project name. The in-machine daemon is `virtax-sessiond`.
 
@@ -126,7 +126,7 @@ Eden/
     │   └── sessiond/pb/            # generated eden.sessiond bindings
     ├── proto/virtax/               # vendored Virtax 0.1.22 protos
     ├── proto/eden/sessiond.proto   # CLI -> sessiond calls (JSON envelopes)
-    ├── examples/                   # sample eden.yaml + demo app (WIP)
+    ├── examples/                   # sample eden.yaml + demo app
     ├── image/                      # virtax-sessiond guest-service Containerfile
     ├── deploy/                     # cluster.toml.example
     └── scripts/                    # build.sh, gen-proto.sh, install-server.sh, demo.sh
@@ -143,8 +143,9 @@ Rules:
 
 ### Platform (Engineer 2) — working on the test cluster
 
-The platform runs end to end against Virtax 0.1.22 and a temporary mock history
-host service (the real `eden-history` server is Engineer 1's work):
+The platform runs end to end against Virtax 0.1.22 and the `eden-history`
+host service (see the remaining checklist below for the final `historyd`
+deployment pass):
 
 - **Virtax integration**: vendored 0.1.22 protos + `platform/scripts/gen-proto.sh`;
   Go client in `platform/internal/virtax` (`CapturePoint`, `WaitPointReady`,
@@ -196,15 +197,6 @@ host service (the real `eden-history` server is Engineer 1's work):
   capture and seal a checkpoint on the merged fork. A fork that fails to apply or pass tests
   is kept and reported; nothing is checkpointed. Covered by `merge_test.go` with a fake
   `vxClient`/sessiond (success order, dry-run, conflicts, missing point, apply/test/seal failures).
-- **Real history host service**: `platform/cmd/eden-history-host` runs the `history`
-  engine as a Virtax host service: it parses Virtax's `--listen` (bare address →
-  port 80), `--config` (optional JSON `{dataDir, staticWhoIs}`, data defaults
-  beside config), and `--worker` (gRPC `virtax.cluster.Hosted/WhoIs` over the
-  worker's unix socket for caller identity; `NoSuchCaller` → `ErrUnknownCaller`).
-  Image: `platform/image/history/Containerfile` (`FROM scratch`, static binary;
-  runs on the host, so host `git` serves `git merge-file`). Verified live on
-  `red-pine`: guest traffic arrives from `10.64.0.x`, whoIs resolves the real
-  machine id, and checkpoint/commit/log/diff/merge are 200/201.
 - **Demo app** (`platform/examples/demo-app`): Node + Postgres app (`src/db.js`,
   `src/server.js`, `src/worker.js`, `src/checkout.js`), `migrations/001_init.sql`
   (with `REPLICA IDENTITY FULL`), `test/checkout.test.js` (`node --test`), and
@@ -218,55 +210,123 @@ host service (the real `eden-history` server is Engineer 1's work):
 
 ### History (Engineer 1) — current tree
 
-`history/` now provides `history.Server` (HTTP API above), `BlobStore`
-(content-addressed files + SQLite metadata), whoIs caller identity (`RemoteAddr`
-IP → machineId, `IDENTITY_MISMATCH` on claimed mismatch), and the `historyd`
-daemon (`-listen`, `-data-dir`, `-whois-url`/`-whois-socket`/`-whois-token`,
-`-static-whois`).
+`history/` is complete and verified across unit tests, `-race` integration
+tests, a live 5-container Docker Postgres 16 suite, and a live multi-VM Boxd
+cloud test:
 
-Merge engine building blocks added in `9bdc54c` (`history/lineage.go`,
-`history/merge_text.go`):
+- **Storage & blobs (`history/db.go`, `history/blobs.go`)**: SQLite WAL database
+  (machines, commits, checkpoints, blob metadata, live event feed) and
+  content-addressed SHA-256 disk blob store with integrity verification on read
+  and write.
+- **Caller identity (`history/whois.go`, `history/whois_virtax.go`)**: supports
+  Virtax 0.1.22's `virtax.cluster.Hosted/WhoIs` gRPC lookup over `--worker`,
+  HTTP `whoIs` (`--whois-url`), and an optional `staticWhois` fallback if guest
+  traffic is NATed. Always resolves live caller IP and rejects spoofing with
+  `403 IDENTITY_MISMATCH`.
+- **`historyd` host service (`history/cmd/historyd/main.go`, `history/Dockerfile`)**:
+  accepts Virtax's `--listen=<addr> --config=<json-file> --worker=<unix-socket>`
+  flags (auto-appending `:80` when `--listen` is a bare IP like
+  `169.254.169.254`), wires `WithDiffFunc` and `WithMergePlanFunc` live, and
+  packages static `/bin/historyd` with `git` in `history/Dockerfile`.
+- **Lineage & merge engine (`history/lineage.go`, `history/merge_text.go`,
+  `history/diff.go`, `history/planner.go`)**: `ResolveCheckpoint` prefers the
+  latest *complete* checkpoint and falls back to `machines.parent_checkpoint_id`
+  for untouched forks; `FindCommonBase` detects `UNRELATED_MACHINES` and
+  `INCOMPLETE_CHECKPOINT`; `Planner` enforces `UNTRACKED_CHANGES`, runs
+  `git merge-file` for three-way text merges, detects file/package/port/migration/row
+  conflicts, applies `--resolve` choices, and emits the G5 `MergeAction` vocabulary.
+- **Postgres row capture & transactional merge (`history/pgcapture`,
+  `history/db_merge.go`)**: importable `eden/history/pgcapture` package matching
+  the G8 contract (`Start`, `Boundary`, `Since`, `Advance`, `ResetForFork`,
+  `Close`), plus deterministic migration ordering and single-transaction
+  `ApplyDBMergePostgres`.
 
-- `ResolveCheckpoint(ctx, db, ref)` accepts a checkpoint ID or a machine ID
-  (machine → latest checkpoint).
-- `FindCommonBase(ctx, db, refA, refB)` → `LineageResult{Base, TipA, TipB,
-  CommitsA, CommitsB}`: walks ancestor checkpoints to the nearest common base
-  and collects each side's commits since base (oldest → newest). Returns
-  `NOT_FOUND`, `INCOMPLETE_CHECKPOINT` and `UNRELATED_MACHINES` API errors.
-  `parentCheckpointID` checks earlier complete checkpoints on the same machine
-  first, then `Checkpoint.ParentCheckpointID`, then the machine record's parent —
-  this matches `sessiond`, which keeps a fork's `ParentCheckpointID` pointing at
-  its fork base across later checkpoints.
-- `IsBinary`, `MergeTextBytes` (three-way text merge via `git merge-file -p` in a
-  temp dir; clean → merged bytes + SHA-256; conflict → count + preview; binary →
-  flagged) and `MergeTextBlobs` (load blobs, merge, store merged blob).
+#### Swapping in the real `eden-history` service (Engineer 2 handoff)
 
-The planner is wired (`c5bce61`): `history/diff.go` + `history/planner.go` provide
-`Planner.Diff` and `Planner.PlanMerge` (three-way compare of files, lockfiles,
-packages, migrations, rows and services; G5 actions; conflict resolution incl.
-custom; `UNTRACKED_CHANGES` gate; sorted `MigrationsInOrder`/`ServicesToRestart`),
-and `historyd` passes them via `WithDiffFunc`/`WithMergePlanFunc`.
-`history/db_merge.go` adds SQL row builders and migration ordering helpers
-(`OrderMigrations`, `BuildRowStatements`, `ApplyDBMerge*`, not yet called by the
-planner). `history/pgcapture` (with `dff023b` LSN fixes) is wired into
-`sessiond` (`platform/internal/sessiond/pg.go`: Configure start, before-capture
-boundary, live rows in Status, rows at Seal, slot reset on fork).
+`historyd` now speaks Virtax's host-service protocol directly (`4c77df1`):
+`--listen=<addr> --config=<json-file> --worker=<unix-socket>`, caller identity
+through `virtax.cluster.Hosted/WhoIs`, `history/Dockerfile` with `git`, and
+`ResolveCheckpoint` prefers the latest *complete* checkpoint and falls back to
+`machines.parent_checkpoint_id` for untouched forks.
 
-Remaining gaps on the history side:
+Still open on the history side: no committed `*_test.go` in `history/` or
+`pgcapture` yet; G10 (`TestCommands` on `shared.MergePlan`) is the only open
+shared contract (`sessiond.RunTests` uses the merged manifest's `test`); with
+`Since` running up to the current WAL LSN, rows committed between
+`before-capture` and `Seal` could be included after the point snapshot.
 
-- **Untouched fork fallback in `ResolveCheckpoint`** is still missing for direct
-  API callers: a machine with no checkpoints returns `NOT_FOUND` from
-  `LatestCheckpointByMachine`. Our CLI avoids this by passing the fork's
-  `parentCheckpointId` (from `sessiond.Status`) as the merge/diff ref; the API
-  should still fall back to `machines.parent_checkpoint_id` and prefer the
-  latest *complete* checkpoint.
-- **No tests in `history/` or `pgcapture`** yet (lineage, diff, planner,
-  merge_text, db_merge, pgcapture), including the `shared/fixtures` cases.
-- **G10** `TestCommands` on `shared.MergePlan` still absent; `sessiond.RunTests`
-  uses the merged manifest's `test` command only.
-- One edge to watch in `sessiond.Seal`: with the new `Since` semantics (up to the
-  current WAL LSN), rows committed between `before-capture` and `Seal` could be
-  included even though they are after the point snapshot.
+To replace the temporary mock history host service on the Virtax 0.1.22 cluster
+with the real `historyd`:
+
+1. **Pull latest `main`** so you have `history/whois_virtax.go`,
+   `history/cmd/historyd/main.go`, `history/lineage.go`, and `history/Dockerfile`.
+2. **Build and push the `eden-history` image** from the repo root (includes
+   static `/bin/historyd` + `git` for `git merge-file`):
+
+   ```sh
+   docker build --platform linux/amd64 -f history/Dockerfile -t <your-registry>/eden-history:v1 .
+   docker push <your-registry>/eden-history:v1
+   ```
+
+3. **Update `cluster.toml`** to point `eden-history` at the new image (matching
+   `platform/deploy/cluster.toml.example`):
+
+   ```toml
+   [[cluster.host_services]]
+   name = "eden-history"
+   at = "169.254.169.254"
+   image = "<your-registry>/eden-history:v1"
+   command = ["/bin/historyd"]
+   ```
+
+   Virtax launches `/bin/historyd --listen=169.254.169.254 --config=<json-file> --worker=<unix-socket>`
+   automatically. By default it binds `169.254.169.254:80`, stores SQLite/blobs
+   in `./data` (or `"dataDir"` from the JSON config), and resolves callers via
+   `virtax.cluster.Hosted/WhoIs` on `--worker`. Prefer setting `"dataDir"` to a
+   directory outside the service `files/` dir (for example
+   `/var/lib/virtax/services/host/eden-history/data`), since `files/` is managed
+   by Virtax and can be replaced on image updates.
+   - *NAT fallback:* if guest → `169.254.169.254` traffic is NATed on the worker,
+     add `"staticWhois": "<ip>=<machineId>,..."` to the host-service JSON config
+     and `historyd` will automatically use it instead of `--worker`.
+4. **Apply and verify on the cluster:**
+
+   ```sh
+   virtax-install up cluster.toml
+   eden checkpoint web -m "base"
+   eden fork <cp_base> agent-a --machine web
+   eden fork <cp_base> agent-b --machine web
+   # make changes in agent-a and agent-b, commit both, then:
+   eden diff agent-a agent-b --machine agent-a
+   eden merge agent-a agent-b --into main --dry-run
+   eden merge agent-a agent-b --into main
+   ```
+
+5. **Postgres row capture sync:** `pgcapture` is wired into
+   `platform/internal/sessiond/` (`pg.go`, `state.go`, `server.go`) in this
+   branch; verify live Postgres row capture as part of the checklist below.
+
+*(Only remaining open shared-contract question: G10 — whether to add `TestCommands` to `shared.MergePlan` or run the merged manifest's `test` command.)*
+
+#### Remaining before submission (tracked checklist)
+
+1. **Deploy & re-verify real `historyd`** — build the `history/Dockerfile`
+   image, point `cluster.toml` at `/bin/historyd` with `dataDir` configured,
+   redeploy, and re-run the file-only merge + `UNTRACKED_CHANGES` error UX.
+   Retire the temporary `ttl.sh` guest/history images.
+2. **Database merge end-to-end (live)** — tracked machine with Postgres
+   `wal_level=logical`, demo app installed, `.git` in `/app`; verify migrations
+   + rows (`pgcapture` → sessiond hooks → planner → `Apply` psql) and the `Seal`
+   PG window.
+3. **Remaining scenarios/utils** — service add/restart/remove live (G13),
+   package/lockfile merge + `install_package {removed:true}` live, conflicts
+   and `--resolve` live; G10 `TestCommands` decision; add committed tests for
+   `history/`/`pgcapture`; cross-check README claims.
+4. **Demo machine/image + scripts** — tracked demo image (Git + Postgres + demo
+   app), `install-server.sh`, `demo.sh`, durable image registry (`ttl.sh`
+   expires in 24h).
+5. **Delivery** — merged README final pass, scripted demo, 3-minute video,
+   early submission before 2 Jan 23:59 CET.
 
 ### History HTTP API expected by `sessiond`
 

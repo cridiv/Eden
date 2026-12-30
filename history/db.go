@@ -364,6 +364,25 @@ func (d *DB) LatestCheckpointByMachine(ctx context.Context, machineID string) (s
 	return cp, nil
 }
 
+// LatestCompleteCheckpointByMachine returns the most recent complete checkpoint for a machine.
+func (d *DB) LatestCompleteCheckpointByMachine(ctx context.Context, machineID string) (shared.Checkpoint, error) {
+	row := d.sql.QueryRowContext(ctx, `
+		SELECT id, commit_id, machine_id, point_id, parent_checkpoint_id, complete, created_at
+		FROM checkpoints
+		WHERE machine_id = ? AND complete = 1
+		ORDER BY created_at DESC, rowid DESC
+		LIMIT 1
+	`, machineID)
+	cp, err := scanCheckpoint(row)
+	if errors.Is(err, sql.ErrNoRows) {
+		return shared.Checkpoint{}, ErrNotFound
+	}
+	if err != nil {
+		return shared.Checkpoint{}, fmt.Errorf("latest complete checkpoint for %s: %w", machineID, err)
+	}
+	return cp, nil
+}
+
 // SaveBlobMeta idempotently records metadata for a stored blob.
 func (d *DB) SaveBlobMeta(ctx context.Context, meta BlobMeta) error {
 	if meta.SHA256 == "" {
