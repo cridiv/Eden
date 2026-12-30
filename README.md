@@ -153,7 +153,10 @@ deployment pass):
 - **`virtax-sessiond`**: one gRPC server on Virtax's socket, serving
   `virtax.init.Guest` (`Configure`, `Hook`) and `eden.sessiond.Sessiond`
   (`Status`, `Commit`, `Seal`, `Apply`, `RunTests`, `History`, `Diff`, `MergePlan`, `Checkpoint`).
-  - config JSON per machine: `{"manifest":"/app/eden.yaml","history":"http://169.254.169.254","stateDir":"/var/lib/eden"}`
+  - config JSON per machine: `{"manifest":"/app/eden.yaml","history":"http://169.254.169.254","stateDir":"/var/lib/eden","env":{"DATABASE_URL":"..."}}`.
+    Virtax starts guest services with a clean env, so put machine env vars in
+    `env`; `Configure` sets them in sessiond so history, manifest services,
+    `Apply`, `RunTests` and Postgres capture all see them.
   - state in `<stateDir>/state.json`; staged blobs in `<stateDir>/pending/<checkpointId>/`
 - **Capture** (`platform/internal/capture`): walks manifest paths (skips `.git`
   and `node_modules`), SHA-256 hashes files, detects Git worktrees, parses npm
@@ -170,7 +173,9 @@ deployment pass):
      with `{pointId, why}`. `sessiond` uploads blobs → commit → checkpoint to
      history, then clears pending. Commit ids are `c_<hex>`, actor `eden`.
   3. On a fork, `after-start-from-point` reads the inherited checkpoint id and
-     records it as `parentCheckpointId`. `Status` computes live pending changes
+     records it as `parentCheckpointId`, resolves that checkpoint's commit id
+     from history as `lastCommitId` (the point was taken before Seal wrote it),
+     and resets the Postgres capture slot. `Status` computes live pending changes
      vs the inherited baseline.
 - **CLI** (git-style, machine is positional): `status`, `commit -m`,
   `checkpoint -m`, `fork <point|cp_...> <name> [--machine <proxy>]`, `log [--oneline|--json]`,
@@ -322,10 +327,15 @@ with the real `historyd`:
    checkpoint → fork → commit → `eden diff` (both refs) →
    `UNTRACKED_CHANGES` + `--ignore-untracked` → `eden merge` (apply, tests
    passed, checkpoint) → `eden log`. Durable image registry remains in item 4.
-2. **Database merge end-to-end (live)** — tracked machine with Postgres
-   `wal_level=logical`, demo app installed, `.git` in `/app`; verify migrations
-   + rows (`pgcapture` → sessiond hooks → planner → `Apply` psql) and the `Seal`
-   PG window.
+2. ~~**Database merge end-to-end (live)**~~ — **done**: tracked machine with
+   Postgres 15 (`wal_level=logical`), demo app, `.git` in `/app`;
+   `pgcapture` → sessiond hooks → planner → `Apply` verified live on `red-pine`:
+   fork A migration (`004_retry.sql`) + fork B row insert (captured with
+   PK/values) → plan `run_migration` + `apply_row` → merge applied both with
+   `psql`, tests passed, sealed checkpoint. Merged Postgres has
+   `orders(..., retry_count)` and row `(1,'pending',100,0)`. Fixed in this pass:
+   sessiond config `env` injection and fork parent-commit resolution (see
+   Platform section).
 3. **Remaining scenarios/utils** — service add/restart/remove live (G13),
    package/lockfile merge + `install_package {removed:true}` live, conflicts
    and `--resolve` live; G10 `TestCommands` decision; add committed tests for

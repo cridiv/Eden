@@ -3,6 +3,8 @@ package sessiond
 import (
 	"context"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,6 +12,104 @@ import (
 	initpb "eden/platform/internal/virtax/pb/initpb"
 	"eden/shared"
 )
+
+func TestConfigureSetsConfigEnv(t *testing.T) {
+	dir := t.TempDir()
+	manifestPath := filepath.Join(dir, "eden.yaml")
+	manifestYAML := "files:\n  - " + filepath.ToSlash(dir) + "\n"
+	if err := os.WriteFile(manifestPath, []byte(manifestYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stateDir := filepath.Join(dir, "state")
+	rawCfg, err := json.Marshal(Config{
+		Manifest: manifestPath,
+		History:  "http://127.0.0.1:1",
+		StateDir: stateDir,
+		Env:      map[string]string{"EDEN_TEST_DB_URL": "postgres://user:pass@127.0.0.1/db"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("EDEN_TEST_DB_URL", "")
+
+	srv := NewServer()
+	if _, err := srv.Configure(context.Background(), &initpb.ConfigureRequest{
+		Config:  string(rawCfg),
+		Machine: "mch_env",
+		Why:     initpb.Why_WHY_STARTED,
+	}); err != nil {
+		t.Fatalf("Configure: %v", err)
+	}
+	if got := os.Getenv("EDEN_TEST_DB_URL"); got != "postgres://user:pass@127.0.0.1/db" {
+		t.Fatalf("EDEN_TEST_DB_URL = %q, want config env value", got)
+	}
+}
+
+func TestHookResolvesParentCheckpointCommit(t *testing.T) {
+	dir := t.TempDir()
+	manifestPath := filepath.Join(dir, "eden.yaml")
+	manifestYAML := "files:\n  - " + filepath.ToSlash(dir) + "\n"
+	if err := os.WriteFile(manifestPath, []byte(manifestYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	history := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodGet && r.URL.Path == "/v1/checkpoints/cp_parent":
+			_ = json.NewEncoder(w).Encode(shared.Checkpoint{
+				ID:        "cp_parent",
+				CommitID:  "c_parent",
+				MachineID: "mch_base",
+				PointID:   "pnt_parent",
+				Complete:  true,
+			})
+		case r.Method == http.MethodPost && r.URL.Path == "/v1/lineage":
+			_, _ = w.Write([]byte(`{}`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer history.Close()
+
+	stateDir := filepath.Join(dir, "state")
+	if err := saveState(stateDir, State{
+		MachineID:        "mch_fork",
+		LastCommitID:     "c_stale_previous_commit",
+		LastCheckpointID: "cp_parent",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	rawCfg, err := json.Marshal(Config{Manifest: manifestPath, History: history.URL, StateDir: stateDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	srv := NewServer()
+	if _, err := srv.Configure(context.Background(), &initpb.ConfigureRequest{
+		Config:  string(rawCfg),
+		Machine: "mch_fork",
+		Why:     initpb.Why_WHY_STARTED,
+	}); err != nil {
+		t.Fatalf("Configure: %v", err)
+	}
+	if _, err := srv.Hook(context.Background(), &initpb.HookRequest{Moment: initpb.Hook_HOOK_AFTER_START_FROM_POINT}); err != nil {
+		t.Fatalf("Hook: %v", err)
+	}
+
+	st, err := loadState(stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.ParentCheckpointID == nil || *st.ParentCheckpointID != "cp_parent" {
+		t.Fatalf("parent checkpoint = %v", st.ParentCheckpointID)
+	}
+	if st.LastCheckpointID != "" {
+		t.Fatalf("last checkpoint = %q, want empty on fork", st.LastCheckpointID)
+	}
+	if st.LastCommitID != "c_parent" {
+		t.Fatalf("last commit = %q, want parent checkpoint commit c_parent", st.LastCommitID)
+	}
+}
 
 func TestConfigureHookAndStatus(t *testing.T) {
 	dir := t.TempDir()

@@ -14,6 +14,7 @@ import (
 	"net"
 	"os"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -88,6 +89,13 @@ func (s *Server) Configure(ctx context.Context, req *initpb.ConfigureRequest) (*
 	if err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "configure: %v", err)
 	}
+	for key, value := range cfg.Env {
+		if strings.TrimSpace(key) != "" {
+			if err := os.Setenv(key, value); err != nil {
+				log.Printf("configure: setenv %s: %v", key, err)
+			}
+		}
+	}
 	st, err := loadState(cfg.StateDir)
 	if err != nil {
 		return nil, status.Errorf(codes.Internal, "configure: %v", err)
@@ -158,6 +166,20 @@ func (s *Server) Hook(ctx context.Context, req *initpb.HookRequest) (*initpb.Hoo
 			parent := s.state.LastCheckpointID
 			s.state.ParentCheckpointID = &parent
 			s.state.LastCheckpointID = ""
+		}
+		// The point was taken before the base checkpoint's Seal wrote its
+		// commit id to state, so the inherited LastCommitID can be one
+		// checkpoint behind. Resolve the parent checkpoint's commit id so
+		// this fork's first commit links directly to the parent checkpoint.
+		if parentID := s.state.ParentCheckpointID; parentID != nil && *parentID != "" && s.cfg.History != "" {
+			lookupCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			parentCP, err := newHistoryClient(s.cfg.History).GetCheckpoint(lookupCtx, *parentID)
+			cancel()
+			if err != nil {
+				log.Printf("after-start-from-point: resolve parent commit for %s: %v", *parentID, err)
+			} else if parentCP.CommitID != "" {
+				s.state.LastCommitID = parentCP.CommitID
+			}
 		}
 		s.state.Pending = nil
 		s.pgResetForForkLocked(ctx)

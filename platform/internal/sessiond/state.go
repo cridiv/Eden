@@ -24,10 +24,13 @@ const (
 )
 
 // Config is the JSON passed as the virtax-sessiond guest-service config.
+// Env entries are set in the sessiond process at Configure so the history
+// client, manifest services, Apply, and RunTests all see them.
 type Config struct {
-	Manifest string `json:"manifest"`
-	History  string `json:"history"`
-	StateDir string `json:"stateDir"`
+	Manifest string            `json:"manifest"`
+	History  string            `json:"history"`
+	StateDir string            `json:"stateDir"`
+	Env      map[string]string `json:"env,omitempty"`
 }
 
 func defaultConfig() Config {
