@@ -282,10 +282,16 @@ with the real `historyd`:
    Virtax launches `/bin/historyd --listen=169.254.169.254 --config=<json-file> --worker=<unix-socket>`
    automatically. By default it binds `169.254.169.254:80`, stores SQLite/blobs
    in `./data` (or `"dataDir"` from the JSON config), and resolves callers via
-   `virtax.cluster.Hosted/WhoIs` on `--worker`. Prefer setting `"dataDir"` to a
-   directory outside the service `files/` dir (for example
-   `/var/lib/virtax/services/host/eden-history/data`), since `files/` is managed
-   by Virtax and can be replaced on image updates.
+   `virtax.cluster.Hosted/WhoIs` on `--worker`. Set the data dir with a TOML
+   inline table so Virtax writes a JSON object to `config.json`:
+
+   ```toml
+   config = { dataDir = "/var/lib/virtax/services/host/eden-history/data" }
+   ```
+
+   (a quoted JSON string in `cluster.toml` is written as a JSON *string* and
+   `historyd` rejects it). Prefer a directory outside the service `files/` dir,
+   since `files/` is managed by Virtax and can be replaced on image updates.
    - *NAT fallback:* if guest → `169.254.169.254` traffic is NATed on the worker,
      add `"staticWhois": "<ip>=<machineId>,..."` to the host-service JSON config
      and `historyd` will automatically use it instead of `--worker`.
@@ -310,10 +316,12 @@ with the real `historyd`:
 
 #### Remaining before submission (tracked checklist)
 
-1. **Deploy & re-verify real `historyd`** — build the `history/Dockerfile`
-   image, point `cluster.toml` at `/bin/historyd` with `dataDir` configured,
-   redeploy, and re-run the file-only merge + `UNTRACKED_CHANGES` error UX.
-   Retire the temporary `ttl.sh` guest/history images.
+1. ~~**Deploy & re-verify real `historyd`**~~ — **done**: `historyd` deployed
+   with `config = { dataDir = ... }` (Virtax WhoIs resolver fixed to use the
+   standard raw-bytes gRPC codec) and verified live on `red-pine`:
+   checkpoint → fork → commit → `eden diff` (both refs) →
+   `UNTRACKED_CHANGES` + `--ignore-untracked` → `eden merge` (apply, tests
+   passed, checkpoint) → `eden log`. Durable image registry remains in item 4.
 2. **Database merge end-to-end (live)** — tracked machine with Postgres
    `wal_level=logical`, demo app installed, `.git` in `/app`; verify migrations
    + rows (`pgcapture` → sessiond hooks → planner → `Apply` psql) and the `Seal`

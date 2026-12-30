@@ -4,39 +4,37 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net"
 	"strings"
-	"time"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
-	"google.golang.org/grpc/mem"
 	"google.golang.org/grpc/status"
 	"google.golang.org/protobuf/encoding/protowire"
 )
 
 const virtaxHostedWhoIsMethod = "/virtax.cluster.Hosted/WhoIs"
 
-// rawProtoCodecV2 passes already-encoded protobuf wire bytes through gRPC without requiring generated structs.
-type rawProtoCodecV2 struct{}
+// rawProtoCodec passes already-encoded protobuf wire bytes through gRPC without
+// requiring generated structs.
+type rawProtoCodec struct{}
 
-func (rawProtoCodecV2) Name() string { return "proto" }
+func (rawProtoCodec) Name() string { return "proto" }
 
-func (rawProtoCodecV2) Marshal(v any) (mem.BufferSlice, error) {
+func (rawProtoCodec) Marshal(v any) ([]byte, error) {
 	b, ok := v.(*[]byte)
 	if !ok {
-		return nil, fmt.Errorf("rawProtoCodecV2: expected *[]byte, got %T", v)
+		return nil, fmt.Errorf("rawProtoCodec: expected *[]byte, got %T", v)
 	}
-	return mem.BufferSlice{mem.SliceBuffer(*b)}, nil
+	return *b, nil
 }
 
-func (rawProtoCodecV2) Unmarshal(data mem.BufferSlice, v any) error {
+func (rawProtoCodec) Unmarshal(data []byte, v any) error {
 	b, ok := v.(*[]byte)
 	if !ok {
-		return fmt.Errorf("rawProtoCodecV2: expected *[]byte, got %T", v)
+		return fmt.Errorf("rawProtoCodec: expected *[]byte, got %T", v)
 	}
-	*b = data.Materialize()
+	*b = append((*b)[:0], data...)
 	return nil
 }
 
@@ -54,13 +52,9 @@ func NewVirtaxWhoIsResolver(workerSocket string) (*VirtaxWhoIsResolver, error) {
 		return nil, errors.New("virtax worker socket path is required")
 	}
 
-	dialer := &net.Dialer{Timeout: 5 * time.Second}
 	conn, err := grpc.NewClient(
-		"passthrough:///unix://"+socketPath,
+		"unix://"+socketPath,
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
-		grpc.WithContextDialer(func(ctx context.Context, _ string) (net.Conn, error) {
-			return dialer.DialContext(ctx, "unix", socketPath)
-		}),
 	)
 	if err != nil {
 		return nil, fmt.Errorf("dial virtax worker socket %q: %w", socketPath, err)
@@ -91,7 +85,7 @@ func (r *VirtaxWhoIsResolver) WhoIs(ctx context.Context, sourceIP string) (strin
 
 	reqBytes := encodeWhoIsRequest(ip)
 	var respBytes []byte
-	err = r.conn.Invoke(ctx, virtaxHostedWhoIsMethod, &reqBytes, &respBytes, grpc.ForceCodecV2(rawProtoCodecV2{}))
+	err = r.conn.Invoke(ctx, virtaxHostedWhoIsMethod, &reqBytes, &respBytes, grpc.ForceCodec(rawProtoCodec{}))
 	if err != nil {
 		lower := strings.ToLower(err.Error())
 		if status.Code(err) == codes.NotFound || strings.Contains(lower, "nosuchcaller") || strings.Contains(lower, "no such caller") {

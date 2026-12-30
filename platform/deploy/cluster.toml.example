@@ -56,11 +56,14 @@ command = ["/bin/virtax-sessiond"]
 hooks = ["before-capture", "after-start-from-point", "after-wake"]
 keeps = "/var/lib/eden"
 
-# Eden's history host service (Engineer 1's historyd). Virtax starts host
+# Eden's history host service (history/Dockerfile). Virtax starts host
 # services with --listen=<addr> --config=<path-to-JSON-file> --worker=<unix
-# gRPC socket for virtax.cluster.Hosted.WhoIs>.
+# gRPC socket for virtax.cluster.Hosted.WhoIs>. Pass config as a TOML inline
+# table so config.json is a JSON object; keep dataDir outside the service
+# files/ dir.
 [[cluster.host_services]]
 name = "eden-history"
 at = "169.254.169.254"
-image = "ttl.sh/eden-history-YYYYMMDD-N:24h"
+image = "ttl.sh/eden-historyd-YYYYMMDD-N:24h"
 command = ["/bin/historyd"]
+config = { dataDir = "/var/lib/virtax/services/host/eden-history/data" }
