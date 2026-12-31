@@ -1,26 +1,219 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --paper: #f7f3e8;
+  --surface: #fcf9f0;
+  --ink: #10261a;
+  --ink-muted: #4a5f51;
+  --forest: #1f6b4a;
+  --forest-deep: #155238;
+  --leaf-glow: #8cf0b0;
+  --leaf-bright: #31c776;
+  --leaf-deep: #0a5234;
+  --gold: #d9a441;
+  --gold-soft: #f0d9a8;
+  --earth: #b8563a;
+  --night: #07140e;
+  --night-2: #0b2317;
+  --night-3: #0e2e1d;
+  --night-ink: #e8f1e4;
+  --night-muted: #9db8a8;
+  --line-dark: #1c3a2a;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-forest: var(--forest);
+  --color-forest-deep: var(--forest-deep);
+  --color-leaf-glow: var(--leaf-glow);
+  --color-leaf-bright: var(--leaf-bright);
+  --color-leaf-deep: var(--leaf-deep);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --color-earth: var(--earth);
+  --color-night: var(--night);
+  --color-night-2: var(--night-2);
+  --color-night-3: var(--night-3);
+  --color-night-ink: var(--night-ink);
+  --color-night-muted: var(--night-muted);
+  --color-line-dark: var(--line-dark);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-eleko);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+}
+
+::selection {
+  background: rgba(49, 199, 118, 0.35);
+  color: inherit;
+}
+
+/* ---------- Hero: entrance fades (base state visible; animate from hidden) ---------- */
+
+.hero-fade {
+  animation: eden-fade-up 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.hero-fade-1 { animation-delay: 0.35s; }
+.hero-fade-2 { animation-delay: 0.46s; }
+.hero-fade-3 { animation-delay: 0.58s; }
+.hero-card-rise {
+  animation: eden-card-in 1s cubic-bezier(0.2, 0.7, 0.2, 1) 0.5s both;
+}
+
+@keyframes eden-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes eden-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(26px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ---------- Hero: branch graph card ---------- */
+
+.graph-draw {
+  stroke-dasharray: 1;
+  animation: eden-draw 1.25s cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+@keyframes eden-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}
+
+.graph-flow {
+  stroke-dasharray: 2 10;
+  animation: graph-flow 2.8s linear infinite;
+}
+
+@keyframes graph-flow {
+  to { stroke-dashoffset: -24; }
+}
+
+.graph-node-glow {
+  animation: graph-pulse 4.2s ease-in-out infinite;
+}
+
+@keyframes graph-pulse {
+  0%, 100% { opacity: 0.28; }
+  50% { opacity: 0.62; }
+}
+
+.graph-leaf {
+  transform-box: fill-box;
+  transform-origin: 50% 100%;
+  animation: eden-sway 3.8s ease-in-out infinite alternate;
+}
+
+@keyframes eden-sway {
+  from { transform: rotate(-3deg); }
+  to { transform: rotate(3deg); }
+}
+
+/* ---------- Hero: pollen / fireflies ---------- */
+
+.pollen {
+  position: absolute;
+  border-radius: 9999px;
+  background: radial-gradient(
+    circle at 35% 35%,
+    rgba(244, 255, 226, 0.95),
+    rgba(140, 240, 176, 0.55) 55%,
+    rgba(140, 240, 176, 0) 72%
+  );
+  box-shadow: 0 0 12px 2px rgba(180, 245, 190, 0.32);
+  animation: pollen-drift var(--dur, 12s) ease-in-out var(--delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+@keyframes pollen-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.8);
+    opacity: 0;
+  }
+  12% { opacity: var(--peak, 0.5); }
+  50% {
+    transform: translate3d(var(--dx, 16px), var(--dy, -36px), 0) scale(1.1);
+    opacity: var(--peak, 0.5);
+  }
+  88% { opacity: 0; }
+}
+
+/* ---------- Hero: scroll cue ---------- */
+
+.scroll-cue {
+  animation: scroll-cue 2.4s ease-in-out infinite;
+  transform-origin: top;
+}
+
+@keyframes scroll-cue {
+  0%, 100% { transform: scaleY(0.45); opacity: 0.35; }
+  50% { transform: scaleY(1); opacity: 0.85; }
+}
+
+/* ---------- Scroll-driven section reveals (progressive) ---------- */
+
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: eden-reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 85%;
+  }
+
+  @keyframes eden-reveal {
+    from {
+      opacity: 0;
+      transform: translateY(26px);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+/* ---------- Reduced motion ---------- */
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+
+  .hero-fade,
+  .hero-card-rise,
+  .graph-draw,
+  .graph-flow,
+  .graph-node-glow,
+  .graph-leaf,
+  .reveal,
+  .scroll-cue {
+    animation: none !important;
+  }
+
+  .pollen {
+    display: none;
+  }
 }

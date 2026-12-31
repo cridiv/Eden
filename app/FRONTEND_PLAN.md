@@ -1,7 +1,21 @@
 # Eden — Frontend Landing Page Plan
 
-Status: planning. No page code yet; brand assets exist in `public/brand/`.
+Status: hero section implemented; remaining sections pending.
 App stack: Next.js 16.5 (App Router) + React 19 + Tailwind CSS v4 + TypeScript, pnpm.
+
+Implemented so far:
+
+- Brand assets + OG in `public/brand/` (see §2).
+- Hero in `components/hero/` (`Hero.tsx`, `HeroArt.tsx`, `HeroGraph.tsx`),
+  header in `components/site/Header.tsx`, copy button in `components/ui/`.
+- Eleko loaded via `next/font/local` (`--font-eleko`), Geist / Geist Mono kept
+  for body + mono.
+- React Bits components in `components/react-bits/`: `LightRays` (hero
+  background, from the registry) and `SplitText` (headline entrance, via
+  `gsap` + `@gsap/react`). License kept alongside.
+- Hero art auto-activates from `public/images/hero-bg.webp` (fallback
+  `hero-bg.jpeg`, or `public/art/hero-garden.*`); `public/images/hero-bg.webp`
+  is an optimized copy of the uploaded `hero-bg.jpeg`.
 
 > Before writing components, read the bundled Next 16 docs at
 > `app/node_modules/next/dist/docs/` — `AGENTS.md` warns this Next version has
@@ -51,58 +65,51 @@ diagram*. Not biblical illustration, not AI-slop marketing.
 
 ## 2. Brand & logo
 
-### Concept — "the branch-tree"
+### Concept — "the git-branch tree"
 
-A young tree whose trunk **forks into three boughs**. The two knots are a
-**seed** (base checkpoint) and a **fruit** (fork/commit node). Each bough ends in
-a pointed leaf. It reads three ways at once: a tree, a Git branch graph, and a
-sprout — deliberately geometric, no gradients, no 3D, no AI-generated shapes.
+A minimal Git-branch glyph that reads as a living branch: a trunk with three
+commit nodes (seed at the base, fork point, tip), one curving side branch, and
+three leaves sprouting from the tips. Geometry is hand-authored vector on a
+64×64 grid; the only color is a green "shine" gradient (bright leaf green at
+top-left → deep forest at the base) plus thin veins and dew highlights.
 
-### Construction
+Reads at 16px (favicon) up to app-icon/OG sizes. No gradients-as-decoration,
+no 3D, no generated raster art.
 
-- Grid: `64 × 64`, centered on `x = 32`.
-- Trunk: `M32 58 L32 42`, stroke `5`, round caps.
-- Boughs (stroke `3.8`, round):
-  - left `M32 42 C32 33 24 26 18 22`
-  - center `M32 42 L32 22`
-  - right `M32 42 C32 33 40 26 46 22`
-- Nodes: fork circle `(32,42) r=4.2`; seed circle `(32,58) r=3` (filled).
-- Leaves: pointed teardrop `M0 0 C-5 -4 -6 -12 0 -19 C6 -12 5 -4 0 0 Z`
-  (12 × 19) placed at `(18,22) rotate(-38)`, `(32,22)`, `(46,22) rotate(38)`.
+### Construction (64×64)
 
-Geometry is intentionally hand-authored so it stays crisp at 16 px (favicon)
-and scales cleanly to 512 px (app icon/OG).
+- trunk `M24 54 C22.2 45 25.8 32 24 20` (stroke 4.8, round caps)
+- side branch `M24 36 C31 36.2 39.5 33 44 24` (stroke 4.2)
+- nodes: `(24,54) r4.8`, `(24,20) r4.4`, `(44,24) r4.4`
+- leaves: 10×15 pointed teardrop at top `(24,19)`, side `(44.6,22) rotate(35)`,
+  small left leaf `(23.6,30) rotate(-52)`
+- shine gradient: `#8CF0B0 → #31C776 → #149455 → #0A5234`
 
 ### Files (in `public/brand/`)
 
 | File | Use |
 | --- | --- |
-| `eden-icon.svg` | Icon only, forest green — default mark, favicon, nav |
-| `eden-icon-light.svg` | Icon only, cream — on dark/night backgrounds |
-| `eden-lockup.svg` | Horizontal icon + wordmark "eden" — green |
-| `eden-lockup-light.svg` | Horizontal icon + wordmark — cream |
+| `eden-icon.svg` | Default mark, gradient green — nav, hero, favicon |
+| `eden-icon-mono.svg` | Monochrome via `currentColor` (black standalone; recolor inline) |
+| `eden-icon-light.svg` | Cream variant for dark / night backgrounds |
+| `eden-icon-animated.svg` | Branches draw on, nodes pop, leaves sprout + sway, soft aura glow; `prefers-reduced-motion` fallback |
+| `eden-lockup.svg` | Icon + **Eden** wordmark (Eleko, capital E, outlined) — green |
+| `eden-lockup-light.svg` | Lockup — cream |
+| `eden-og.svg` / `eden-og.png` | 1200×630 social card (night-garden gradient, outlined Eleko headline) |
 
-Wordmark: lowercase `eden` in a soft editorial serif (Georgia stack as
-placeholder; final build should use the chosen display font — see §3 — and
-outline the wordmark to a path so it renders identically everywhere).
+Wordmark: **Eden** with a capital E, set in Eleko `wght 700` and outlined to
+paths so the SVGs are font-independent. Font source: `public/font/Eleko[wght].ttf`
+(OFL).
 
 ### Usage rules
 
-- **Clear space:** ≥ 25% of the icon height on all sides.
-- **Min sizes:** icon 16 px; lockup height ≥ 24 px.
-- **One color per placement.** Do not recolor individual leaves/nodes.
-- **Don't:** rotate, skew, add gradients/drop shadows, put on busy imagery
-  without a scrim, or put text inside the icon.
-- **Animation (site):** inline the mark as a React SVG using `currentColor`,
-  draw the limbs with `stroke-dashoffset` on load, then unfurl the leaves —
-  "the tree grows". Static SVGs above are the fallback assets.
-- **Nice-to-have variants later:** stacked lockup (for OG/social), monochrome
-  black/white, and an SVG favicon `app/icon.svg` wired via Next file convention.
-
-### Why not AI-generated
-
-Logos need consistent geometry, small-size legibility, and editability.
-Generated raster art fails all three. The mark above is exact, editable vector.
+- Clear space ≥ 25% of icon height; icon min 16px; lockup min 24px tall.
+- One treatment per placement: gradient green on light, cream on dark, mono
+  inherits `currentColor`.
+- Don't rotate, skew, add shadows/bevels, recolor individual leaves/nodes, put
+  text inside the icon, or place on busy art without a scrim.
+- In the site, inline the mark as a React component (`currentColor`) and reuse
+  the animated version's draw/grow choreography in the hero.
 
 ---
 
@@ -146,11 +153,14 @@ sun/fruit accent, terracotta reserved for conflicts/errors.
 
 ### Typography
 
-- **Display:** `Fraunces` (variable serif, botanical/editorial) — headings.
-  Alternative: `Newsreader`.
-- **Body/UI:** `Geist` (already available in the scaffold) or `Inter`.
-- **Mono:** `JetBrains Mono` — CLI blocks, diagram labels, YAML snippets.
-- Load via `next/font` (no layout shift); all are open-source.
+- **Display / headers (≥ 48px):** `Eleko` — Yoruba-inspired variable serif,
+  `public/font/Eleko[wght].ttf` (weights 300–800). Load with `next/font/local`
+  and map to `--font-eleko`. Use for hero/section headings and the **Eden**
+  wordmark (capital E).
+- **Body / UI / smaller headings:** `Geist` (already wired in `app/layout.tsx`
+  via `next/font/google`) — the "normal" font for everything under 48px.
+- **Mono:** `Geist_Mono` — CLI blocks, YAML snippets, diagram labels.
+- Load all via `next/font` (no layout shift); all are open-source.
 
 ### Usage rules
 
@@ -336,6 +346,15 @@ app/
 
 - **Next 16:** read `app/node_modules/next/dist/docs/` before coding; use the
   installed APIs (`next/image`, `next/font`), avoid deprecated patterns.
+- **Fonts:** Eleko (`public/font/Eleko[wght].ttf`) for headings ≥ 48px and the
+  wordmark; Geist / Geist Mono for everything smaller.
+- **Installed UI tooling:**
+  - `@ui-sdk/react` + `@ui-sdk/core` (headless, accessible components —
+    accordion, dialog, tabs, etc.). Docs ship in
+    `app/node_modules/@ui-sdk/react/docs/llms.txt`.
+  - React Bits skill at `app/.agents/skills/react-bits/SKILL.md` — use it for
+    animated backgrounds, text reveals, cards, and controls; fetch chosen free
+    components from the `reactbits.dev` registry.
 - **Performance:** 18+ images is a lot — hero preloaded, everything else lazy;
   budget hero ≤ 300 KB; reuse art; keep JS small.
 - **Dark mode:** class toggle on `<html>` + inline pre-hydration script to avoid
@@ -390,8 +409,8 @@ is real) and "From source" (works today). Decide before build.
 4. Light-first with night toggle (recommended) or dark-first?
 5. Single long page (recommended) or multi-page?
 6. Tone: hackathon demo energy vs polished product marketing.
-7. Confirm display typeface (Fraunces recommended) so the wordmark can be
-   outlined to paths.
+7. ~~Confirm display typeface~~ — **resolved:** Eleko for headings ≥ 48px and the
+   outlined wordmark; Geist for body; Geist Mono for code.
 
 ---
 

@@ -1,16 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none" role="img" aria-label="Eden">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" role="img" aria-label="Eden">
   <title>Eden</title>
-  <g stroke="#F7F3E8" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M32 58 L32 42" stroke-width="5"/>
-    <path d="M32 42 C32 33 24 26 18 22" stroke-width="3.8"/>
-    <path d="M32 42 L32 22" stroke-width="3.8"/>
-    <path d="M32 42 C40 26 32 33 46 22" stroke-width="3.8"/>
-  </g>
-  <circle cx="32" cy="42" r="4.2" fill="#F7F3E8"/>
-  <circle cx="32" cy="58" r="3" fill="#F7F3E8"/>
   <g fill="#F7F3E8">
-    <path d="M0 0 C-5 -4 -6 -12 0 -19 C6 -12 5 -4 0 0 Z" transform="translate(18 22) rotate(-38)"/>
-    <path d="M0 0 C-5 -4 -6 -12 0 -19 C6 -12 5 -4 0 0 Z" transform="translate(32 22)"/>
-    <path d="M0 0 C-5 -4 -6 -12 0 -19 C6 -12 5 -4 0 0 Z" transform="translate(46 22) rotate(38)"/>
+  <rect x="113.6" y="64.8" width="176" height="216" rx="62.4" fill="#F7F3E8" opacity="0.55" transform="rotate(-20 201.6 172.8)"/>
+  <rect x="222.4" y="199.2" width="176" height="216" rx="62.4" fill="#F7F3E8" transform="rotate(-20 310.4 307.2)"/>
   </g>
 </svg>
