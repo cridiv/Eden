@@ -125,6 +125,14 @@ func (s *Server) Apply(ctx context.Context, env *sessiondpb.Envelope) (*sessiond
 	}
 	s.mu.Unlock()
 
+	// File actions may have rewritten the manifest (eden.yaml); reload it so
+	// restarts and removals use the merged specs, not the base ones.
+	if updated, err := capture.LoadManifest(cfg.Manifest); err != nil {
+		return applyFailure("reload manifest: %v", err)
+	} else {
+		manifest = updated
+	}
+
 	specs := manifestServiceSpecs(manifest)
 	var restarted []string
 	for _, spec := range addServices {

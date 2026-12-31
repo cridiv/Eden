@@ -336,10 +336,15 @@ with the real `historyd`:
    `orders(..., retry_count)` and row `(1,'pending',100,0)`. Fixed in this pass:
    sessiond config `env` injection and fork parent-commit resolution (see
    Platform section).
-3. **Remaining scenarios/utils** — service add/restart/remove live (G13),
-   package/lockfile merge + `install_package {removed:true}` live, conflicts
-   and `--resolve` live; G10 `TestCommands` decision; add committed tests for
-   `history/`/`pgcapture`; cross-check README claims.
+3. **Remaining scenarios/utils** — live conflict + `--resolve`, package/lockfile
+   merge and `install_package {removed:true}` are verified. Service add/remove
+   actions were exercised live; update/restart exposed that the deployed
+   sessiond used the base manifest and left child processes alive, so service
+   process-level verification is still pending. Fixed manifest reload and
+   process-group shutdown in `platform/internal/sessiond`, with regression tests;
+   rebuild/redeploy sessiond and re-run the live service scenario. G10 is resolved below. Added
+   focused migration-ordering and `pgcapture` parser/LSN tests; review remaining
+   history coverage and re-check README claims.
 4. **Demo machine/image + scripts** — tracked demo image (Git + Postgres + demo
    app), `install-server.sh`, `demo.sh`, durable image registry (`ttl.sh`
    expires in 24h).
@@ -374,8 +379,8 @@ These are the remaining shared-contract decisions; proposed shapes are what
 | **G4** | Blob download + commit listing for history | **Resolved:** history serves `GET /v1/blobs/{sha256}` and `GET /v1/commits?machineId=`; `sessiond.Apply` downloads blobs and `sessiond.History`/`eden log` read commits. | — |
 | **G5** | `MergeAction.Kind` vocabulary for `Apply` | Use `Target` + `Value` as: `write_file` (target relative path, `{sha256, executable}`), `delete_file`, `write_lockfile` (target path, `{sha256}`), `install_package` (target `"npm:name"`, `{version}`), `run_migration` (target path, `{sha256, orderKey}`), `apply_row` (target table, `shared.RowChange`), `add_service` (target name, `shared.ServiceSpec`), `remove_service`, `restart_service`. `MigrationsInOrder`/`ServicesToRestart` may stay as display/derived fields. | `sessiond.Apply`; `eden merge` apply |
 | **G8** | Postgres capture package boundary (PLAN puts decoding inside `sessiond`, but `history/internal` is private to `history/`) | Export an importable package `eden/history/pgcapture` (or `shared/pgcapture`) with: `Start(ctx, dsn, dir) (*Capture, error)`, `Boundary(ctx) (lsn string, err error)` (recorded in `before-capture`), `Since(ctx, lsn) (rows []shared.RowChange, nextLSN string, err error)`, `Close()`. `sessiond` runs it in the background and calls `Boundary` in the hook. | Row capture/merge; `Database.Rows` |
-| **G10** | Tests from base/A/B for verify | Add `TestCommands []string` to `shared.MergePlan` (deduped test commands from base, A, B manifests), or tell us to use the merged manifest's `test` only. CLI passes them in `SessionRunTestsRequest.Commands`. | `sessiond.RunTests`; `eden merge` verify step |
-| **G13** | Service capture/restart semantics | Capture emits `added`/`removed`/`updated` from `eden.yaml` diffs (specs on added/updated, before on removed). `restarted` will be emitted when the spec is unchanged but the observed process instance changed; to do that, confirm `sessiond` owns starting/restarting declared services (logs under `<stateDir>/logs/<service>.log`, pid/start tracked in state). | Service merge/Apply; fixture parity |
+| **G10** | Tests from base/A/B for verify | **Resolved:** run the merged fork's `test` command from its resulting `eden.yaml`. The merged manifest is the authoritative post-merge state; carrying base/A/B command lists would add contract and policy complexity without improving verification of what will run. `SessionRunTestsRequest.Commands` remains available for explicit overrides. | — |
+| **G13** | Service capture/restart semantics | **Resolved for the hackathon:** `eden.yaml` changes produce `added`/`removed`/`updated`; changed specs restart from the merged manifest, added specs start, and removed services stop. `sessiond` owns declared service processes and logs under `<stateDir>/logs/<service>.log`. External process restarts with an unchanged manifest are not inferred or captured. Service update/restart and removal are not yet live-verified at the process level against the corrected sessiond image: the old deployed image used the base manifest and killed only the shell, not spawned children. The fix reloads the rewritten manifest and stops the service process group; the manifest-reload regression passes and the Linux process-group test cross-compiles, but could not be run on the server in this pass. A new-image live retest remains required. | Rebuild/redeploy sessiond; live service update/restart retest |
 | **G14** | `Commit.Tests` source | `sessiond` stores the last `RunTests` result in state and writes it on the next commit/checkpoint; `unknown` until tests run. No test run inside `before-capture` (5 s budget). Confirm. | Commit records; failed-test handling |
 | **G12** | `eden fork base` currently needs a Virtax point id (`pnt_...`) because a `cp_...` → `pointId` lookup is not in shared | **Resolved:** history serves `GET /v1/checkpoints/{id}` (returns the checkpoint including `pointId`); `sessiond.Checkpoint` proxies it; `eden merge` and `eden fork <cp_...> <name> --machine <proxy>` use it. `eden checkpoint`/`commit` print both `cp_...` and `pnt_...`. | README CLI sample `eden fork base agent-a` (needs a running proxy machine) |
 

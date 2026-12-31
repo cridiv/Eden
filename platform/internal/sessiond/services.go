@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sync"
+	"time"
 
 	"eden/shared"
 )
@@ -15,6 +16,7 @@ type managedService struct {
 	spec    shared.ServiceSpec
 	cmd     *exec.Cmd
 	logPath string
+	done    chan struct{}
 }
 
 // serviceManager starts, stops and restarts services declared in eden.yaml.
@@ -44,9 +46,7 @@ func (m *serviceManager) startLocked(spec shared.ServiceSpec) error {
 		return fmt.Errorf("service needs name and start command")
 	}
 	if old, ok := m.services[spec.Name]; ok {
-		if old.cmd.Process != nil {
-			_ = old.cmd.Process.Kill()
-		}
+		m.stopLocked(old)
 		delete(m.services, spec.Name)
 	}
 	if err := os.MkdirAll(m.logDir, 0o755); err != nil {
@@ -61,16 +61,35 @@ func (m *serviceManager) startLocked(spec shared.ServiceSpec) error {
 	cmd.Dir = m.workdir
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
+	setProcessGroup(cmd)
 	if err := cmd.Start(); err != nil {
 		_ = logFile.Close()
 		return fmt.Errorf("start service %s: %w", spec.Name, err)
 	}
+	done := make(chan struct{})
 	go func() {
 		_ = cmd.Wait()
 		_ = logFile.Close()
+		close(done)
 	}()
-	m.services[spec.Name] = &managedService{spec: spec, cmd: cmd, logPath: logPath}
+	m.services[spec.Name] = &managedService{spec: spec, cmd: cmd, logPath: logPath, done: done}
 	return nil
+}
+
+// stopLocked kills the service's whole process group (a start command such as
+// npm start spawns children that hold the service's ports) and waits briefly
+// for them to exit so a following start can bind again.
+func (m *serviceManager) stopLocked(svc *managedService) {
+	if svc == nil {
+		return
+	}
+	killProcessGroup(svc.cmd)
+	if svc.done != nil {
+		select {
+		case <-svc.done:
+		case <-time.After(time.Second):
+		}
+	}
 }
 
 func (m *serviceManager) Stop(name string) error {
@@ -80,9 +99,7 @@ func (m *serviceManager) Stop(name string) error {
 	if !ok {
 		return nil
 	}
-	if svc.cmd.Process != nil {
-		_ = svc.cmd.Process.Kill()
-	}
+	m.stopLocked(svc)
 	delete(m.services, name)
 	return nil
 }
@@ -91,9 +108,7 @@ func (m *serviceManager) Restart(spec shared.ServiceSpec) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if old, ok := m.services[spec.Name]; ok {
-		if old.cmd.Process != nil {
-			_ = old.cmd.Process.Kill()
-		}
+		m.stopLocked(old)
 		delete(m.services, spec.Name)
 	}
 	return m.startLocked(spec)
@@ -103,9 +118,7 @@ func (m *serviceManager) StopAll() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for name, svc := range m.services {
-		if svc.cmd.Process != nil {
-			_ = svc.cmd.Process.Kill()
-		}
+		m.stopLocked(svc)
 		delete(m.services, name)
 	}
 }
