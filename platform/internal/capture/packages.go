@@ -3,12 +3,15 @@ package capture
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
 func scanPackages(contents map[string][]byte, packages map[string]string, lockfiles map[string]string) error {
-	for rel, data := range contents {
+	for _, rel := range slices.Sorted(maps.Keys(contents)) {
+		data := contents[rel]
 		base := filepath.Base(rel)
 		if base != "package-lock.json" && base != "npm-shrinkwrap.json" {
 			continue
@@ -43,8 +46,22 @@ func parseNPMLock(data []byte) (map[string]string, error) {
 	out := map[string]string{}
 
 	// lockfileVersion 2/3: "packages" keys look like node_modules/name or
-	// node_modules/a/node_modules/b.
-	for key, pkg := range lock.Packages {
+	// node_modules/a/node_modules/b. Process deeper nested entries first so the
+	// shallowest (top-level) entry always wins deterministically.
+	keys := make([]string, 0, len(lock.Packages))
+	for k := range lock.Packages {
+		keys = append(keys, k)
+	}
+	slices.SortFunc(keys, func(a, b string) int {
+		da := strings.Count(a, "node_modules/")
+		db := strings.Count(b, "node_modules/")
+		if da != db {
+			return db - da
+		}
+		return strings.Compare(a, b)
+	})
+	for _, key := range keys {
+		pkg := lock.Packages[key]
 		if key == "" || pkg.Version == "" {
 			continue
 		}

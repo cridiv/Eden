@@ -113,6 +113,25 @@ func (h *historyClient) RecordLineage(ctx context.Context, machineID string, par
 	return h.do(ctx, http.MethodPost, "/v1/lineage", body, "application/json", nil)
 }
 
+// ResolveSelfMachineID asks the history service to identify this VM via whoIs
+// by posting a lineage record with an empty machineId and returning the
+// authoritative machineId from the response.
+func (h *historyClient) ResolveSelfMachineID(ctx context.Context, parentCheckpointID *string) (string, error) {
+	body, err := json.Marshal(shared.RecordLineageRequest{MachineID: "", ParentCheckpointID: parentCheckpointID})
+	if err != nil {
+		return "", fmt.Errorf("encode lineage: %w", err)
+	}
+	var out shared.LineageResponse
+	if err := h.do(ctx, http.MethodPost, "/v1/lineage", body, "application/json", &out); err != nil {
+		return "", err
+	}
+	id := strings.TrimSpace(out.MachineID)
+	if id == "" {
+		return "", fmt.Errorf("history /v1/lineage returned empty machineId")
+	}
+	return id, nil
+}
+
 func (h *historyClient) Diff(ctx context.Context, req shared.DiffRequest) (shared.DiffResponse, error) {
 	body, err := json.Marshal(req)
 	if err != nil {

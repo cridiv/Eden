@@ -111,6 +111,7 @@ func (s *Server) Configure(ctx context.Context, req *initpb.ConfigureRequest) (*
 	s.stateDir = cfg.StateDir
 	s.state = st
 	s.configured = true
+	s.ensureMachineIDLocked(ctx)
 
 	workdir := ""
 	manifest, manifestErr := capture.LoadManifest(cfg.Manifest)
@@ -251,14 +252,41 @@ func (s *Server) sealPendingLocked() error {
 	return nil
 }
 
+// ensureMachineIDLocked fills an empty MachineID from persisted state or by
+// asking the history service who owns this caller's source address (whoIs).
+func (s *Server) ensureMachineIDLocked(ctx context.Context) string {
+	if s.state.MachineID != "" {
+		return s.state.MachineID
+	}
+	if st, err := loadState(s.stateDir); err == nil && st.MachineID != "" {
+		s.state.MachineID = st.MachineID
+		return s.state.MachineID
+	}
+	if s.cfg.History == "" {
+		return ""
+	}
+	lookupCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	id, err := newHistoryClient(s.cfg.History).ResolveSelfMachineID(lookupCtx, s.state.ParentCheckpointID)
+	if err != nil {
+		log.Printf("resolve machineId via history whoIs failed: %v", err)
+		return ""
+	}
+	s.state.MachineID = id
+	if err := saveState(s.stateDir, s.state); err != nil {
+		log.Printf("save resolved machineId %s failed: %v", id, err)
+	}
+	return id
+}
+
 // Status returns the current machine identity, live pending changes, and
 // checkpoint links.
-func (s *Server) Status(_ context.Context, _ *sessiondpb.Envelope) (*sessiondpb.Envelope, error) {
+func (s *Server) Status(ctx context.Context, _ *sessiondpb.Envelope) (*sessiondpb.Envelope, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
 	resp := shared.SessionStatusResponse{
-		MachineID:          s.state.MachineID,
+		MachineID:          s.ensureMachineIDLocked(ctx),
 		ParentCheckpointID: s.state.ParentCheckpointID,
 	}
 	if s.state.LastCheckpointID != "" {
@@ -366,10 +394,11 @@ func (s *Server) Seal(ctx context.Context, env *sessiondpb.Envelope) (*sessiondp
 		}
 	}
 
+	machineID := s.ensureMachineIDLocked(ctx)
 	now := time.Now().UTC()
 	commit := shared.Commit{
 		ID:        commitID,
-		MachineID: s.state.MachineID,
+		MachineID: machineID,
 		Parent:    parent,
 		Actor:     "eden",
 		Why:       why,
@@ -425,6 +454,9 @@ func (s *Server) History(ctx context.Context, env *sessiondpb.Envelope) (*sessio
 	}
 	s.mu.Lock()
 	machineID := s.state.MachineID
+	if machineID == "" && req.MachineID == "" {
+		machineID = s.ensureMachineIDLocked(ctx)
+	}
 	historyURL := s.cfg.History
 	s.mu.Unlock()
 	if req.MachineID != "" {
