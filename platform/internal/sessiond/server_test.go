@@ -111,6 +111,75 @@ func TestHookResolvesParentCheckpointCommit(t *testing.T) {
 	}
 }
 
+func TestConfigureAndStatusResolveEmptyMachineIDFromHistory(t *testing.T) {
+	dir := t.TempDir()
+	manifestPath := filepath.Join(dir, "eden.yaml")
+	manifestYAML := "files:\n  - " + filepath.ToSlash(dir) + "\n"
+	if err := os.WriteFile(manifestPath, []byte(manifestYAML), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	history := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodPost && r.URL.Path == "/v1/lineage" {
+			_ = json.NewEncoder(w).Encode(shared.LineageResponse{MachineID: "mch_from_whois"})
+			return
+		}
+		http.NotFound(w, r)
+	}))
+	defer history.Close()
+
+	stateDir := filepath.Join(dir, "state")
+	rawCfg, err := json.Marshal(Config{Manifest: manifestPath, History: history.URL, StateDir: stateDir})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	srv := NewServer()
+	if _, err := srv.Configure(context.Background(), &initpb.ConfigureRequest{
+		Config:  string(rawCfg),
+		Machine: "",
+		Why:     initpb.Why_WHY_STARTED,
+	}); err != nil {
+		t.Fatalf("Configure: %v", err)
+	}
+
+	st, err := loadState(stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.MachineID != "mch_from_whois" {
+		t.Fatalf("state.MachineID = %q, want mch_from_whois", st.MachineID)
+	}
+
+	env, err := srv.Status(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("Status: %v", err)
+	}
+	var statusResp shared.SessionStatusResponse
+	if err := json.Unmarshal(env.GetJson(), &statusResp); err != nil {
+		t.Fatalf("decode Status: %v", err)
+	}
+	if statusResp.MachineID != "mch_from_whois" {
+		t.Fatalf("Status.MachineID = %q, want mch_from_whois", statusResp.MachineID)
+	}
+
+	// Explicit machine ID on a subsequent Configure (e.g. fork) must still overwrite it.
+	if _, err := srv.Configure(context.Background(), &initpb.ConfigureRequest{
+		Config:  string(rawCfg),
+		Machine: "mch_fork",
+		Why:     initpb.Why_WHY_CONFIG_CHANGED,
+	}); err != nil {
+		t.Fatalf("Configure fork: %v", err)
+	}
+	st, err = loadState(stateDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st.MachineID != "mch_fork" {
+		t.Fatalf("state.MachineID after fork Configure = %q, want mch_fork", st.MachineID)
+	}
+}
+
 func TestConfigureHookAndStatus(t *testing.T) {
 	dir := t.TempDir()
 	app := filepath.Join(dir, "app")

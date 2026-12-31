@@ -87,3 +87,24 @@ func TestScanAndDiff(t *testing.T) {
 		t.Fatalf("file blob missing")
 	}
 }
+
+func TestParseNPMLockDeterministicNestedVersions(t *testing.T) {
+	lock := []byte(`{
+		"lockfileVersion": 3,
+		"packages": {
+			"": {"name": "demo"},
+			"node_modules/ms": {"version": "2.0.0"},
+			"node_modules/send/node_modules/ms": {"version": "2.1.3"},
+			"node_modules/a/node_modules/b/node_modules/ms": {"version": "1.0.0"}
+		}
+	}`)
+	for i := 0; i < 50; i++ {
+		versions, err := parseNPMLock(lock)
+		if err != nil {
+			t.Fatalf("iteration %d: parseNPMLock: %v", i, err)
+		}
+		if got := versions["ms"]; got != "2.0.0" {
+			t.Fatalf("iteration %d: ms = %q, want top-level 2.0.0", i, got)
+		}
+	}
+}
