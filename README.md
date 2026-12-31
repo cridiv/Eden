@@ -313,9 +313,11 @@ with the real `historyd`:
    eden merge agent-a agent-b --into main
    ```
 
-5. **Postgres row capture sync:** `pgcapture` is wired into
-   `platform/internal/sessiond/` (`pg.go`, `state.go`, `server.go`) in this
-   branch; verify live Postgres row capture as part of the checklist below.
+5. **Postgres row capture:** `eden/history/pgcapture` is already wired into
+   `platform/internal/sessiond/` (`pg.go`, `state.go`, `server.go`) on `main`
+   (commit `01b03aa`), so rebuilding `virtax-sessiond` automatically includes
+   live Postgres row capture — see item 2 in the checklist below for live
+   verification status.
 
 *(Only remaining open shared-contract question: G10 — whether to add `TestCommands` to `shared.MergePlan` or run the merged manifest's `test` command.)*
 
