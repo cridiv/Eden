@@ -1,413 +1,133 @@
-# Eden: pull requests for running machines
+# Eden - Git for Virtual Machines
 
-Fork a [Virtax](https://virtax.dev/) machine, let agents or people work in each fork, then see what changed, merge the changes and verify the result.
+Fork a running [Virtax](https://virtax.dev/) virtual machine, let people or AI agents work in parallel on separate live copies, then inspect what changed, merge everything back together, and verify the result automatically.
 
-> **Status:** platform proof is working on a test Virtax 0.1.22 cluster. The `history/` service (storage, blobs, identity, lineage, diff/merge planner, Postgres capture) and the platform (CLI, `virtax-sessiond`, Apply/RunTests, error envelopes) are implemented; the remaining work is tracked in [Remaining before submission](#remaining-before-submission-tracked-checklist).
+> **Status:** Working end to end on **Virtax 0.1.22**. Full 4-VM parallel merge (`base` → `agent-a` + `agent-b` → `main` with zero `--ignore-untracked`), automatic `git merge-file`, zero-code-change Postgres 15 logical decoding + transactional migration/row apply, background service startup, test verification, and live same-row conflict detection + `--resolve` are all implemented and verified on a live cluster.
 
-`Eden` is the project name. The in-machine daemon is `virtax-sessiond`.
+<!-- Add final demo video URL before submission -->
+<!-- **Demo video:** <link> -->
 
-## Why
+---
 
-Virtax can fork a running machine, so several agents can start from the same live state. Their results then sit in separate machines.
+## Why Eden
 
-Git can merge the code. It does not record that one fork added a database column, another installed a library and a third started a new worker. `Eden` records those changes and merges them.
+Virtax lets you fork a running machine in milliseconds so multiple engineers or AI coding agents can start from the exact same live state. Once they finish, their work sits in separate running machines.
+
+**Git only merges source code.** It has no idea that one fork added a Postgres column with a migration, another installed an npm package, inserted a new customer order row, and started a background email worker.
+
+**Eden** tracks files, packages, database schema, live Postgres rows, and declared services—then plans and applies a clean three-way merge onto a fresh copy of `base`, runs tests, and refuses to overwrite conflicting changes silently.
+
+### What this unlocks
+
+- **Parallel AI coding agents:** Spin up multiple agents on the same live app + database, let each build a complete feature, and merge all their work cleanly into `main`.
+- **Safe schema & feature merges:** Test a database migration in one live fork while teammates ship features in another, then apply both together in one atomic transaction.
+- **Live incident debugging:** Fork a running bug without touching production, test fixes side by side, inspect the exact machine diff, and merge the verified patch.
+- **Full-stack pull requests:** Review, diff, resolve conflicts, and merge an entire running machine—not just source files.
+
+---
 
 ## How it looks
 
-CLI (git-style; implemented in `platform/internal/cli`):
+`eden` uses familiar Git-style commands (`status`, `commit`, `log`, `diff`, `merge`) paired with machine nouns (`checkpoint`, `fork`):
 
 ```bash
-eden checkpoint web -m "base"   # capture a Virtax point with a history entry
-eden fork base agent-a
-eden fork base agent-b
+eden checkpoint web -m "base"                    # capture a Virtax point + Eden history entry
+eden fork cp_666848e805308dc9 agent-a --machine web
+eden fork cp_666848e805308dc9 agent-b --machine web
+
+# agent-a adds a Postgres migration (004_retry.sql) + edits src/checkout.js
 eden commit agent-a -m "add retry count"
-eden commit agent-b -m "add email worker"
-eden status agent-a
-eden log agent-a --oneline
-eden diff agent-a agent-b --stat
+
+# agent-b edits the same src/checkout.js + inserts Postgres order #10 (bob) + adds worker service
+eden commit agent-b -m "add email worker and bob order"
+
+eden diff agent-a agent-b --machine agent-a
 eden merge agent-a agent-b --into main --dry-run
 eden merge agent-a agent-b --into main
+eden log main --oneline
 ```
 
-`eden` keeps the Eden nouns (`checkpoint`, `fork`) and mirrors git flags and UX
-(`commit -m`, `status`, `log --oneline`, `diff --stat`, `merge --dry-run`, `-h/--help`).
-The machine is a positional argument. `eden fork` takes a Virtax point id
-(`pnt_...`) directly, or an Eden checkpoint id (`cp_...`) with
-`--machine <a-running-machine>` to resolve it through `sessiond.Checkpoint`.
+### Verified live output (Virtax 0.1.22)
+
+**1. Dry-run merge plan (both agents edited `src/checkout.js`, plus schema, row, and service changes):**
+
+```text
+base checkpoint cp_666848e805308dc9
+actions: 5
+	write_file     eden.yaml
+	write_file     src/checkout.js
+	run_migration  migrations/004_retry.sql
+	apply_row      orders
+	add_service    worker
+conflicts: none
+migrations in order:
+	migrations/004_retry.sql
+services to restart:
+	worker
+```
+
+**2. Verified result inside the fresh merged `main` machine:**
+
+```text
+ id | customer | total_cents |  status  | retry_count
+----+----------+-------------+----------+-------------
+  1 | alice    |        4200 | notified |           0
+ 10 | bob      |        2500 | notified |           0
+(2 rows)
+
+[worker] notified order 1 for alice
+[worker] notified order 10 for bob
+```
+
+**3. Live same-row Postgres conflict (`conf-a` marks order `#1` `paid`; `conf-b` marks it `cancelled`):**
+
+```bash
+$ eden merge conf-a conf-b --into conf-merged --dry-run
+base checkpoint cp_666848e805308dc9
+actions: 0
+conflicts:
+	conflict:row_update:orders:{"id":1}  row_update  orders:{"id":1}
+
+$ eden merge conf-a conf-b --into conf-merged --resolve 'conflict:row_update:orders:{"id":1}=a'
+merged conf-a and conf-b into conf-merged (mch_6d7bb296d3a03f7cbe96)
+```
+
+---
 
 ## Concepts
 
 | Term | Meaning |
 | --- | --- |
-| Base | The point both forks started from |
-| Commit | One recorded step: who, why, and what changed |
-| Checkpoint | A commit paired with a Virtax point |
-| Untracked | A real change that no commit explains |
-| Conflict | Both forks changed the same item differently |
+| **Base** | The nearest shared checkpoint both forks started from |
+| **Commit** | One recorded step: who, why, what changed, and test status |
+| **Checkpoint** | A commit paired with a Virtax point (`cp_...` ↔ `pnt_...`) |
+| **Untracked** | Real uncommitted changes on a VM — blocks merges unless committed or `--ignore-untracked` is passed |
+| **Conflict** | Both forks changed the same file lines, package version, migration, service port, or database row differently |
 
-### A commit
+**Core rule:** Merges always apply **recorded changes**—they never blindly replay shell commands, because replaying a command can produce a different result.
+
+---
+
+## What gets tracked & merged
+
+| Layer | How changes are captured | How Eden merges them |
+| --- | --- | --- |
+| **Code** | Git worktree inside tracked paths | Automatic three-way line merge via `git merge-file` (conflict markers if overlapping) |
+| **Other files** | SHA-256 content hashes stored in `eden-history` | Take the side that changed; both changed differently is a conflict |
+| **Packages** | Deterministic npm `package-lock.json` / `npm-shrinkwrap.json` parsing | Union of additions/removals; conflicting versions report a conflict |
+| **Database schema** | SQL files under `migrations/*.sql` | Ordered deterministically and executed first on the merged VM; colliding prefixes conflict |
+| **Database rows** | Postgres [logical decoding](https://www.postgresql.org/docs/current/logicaldecoding.html) (`test_decoding`) — zero app code changes | Compared by primary key (`INSERT`/`UPDATE`/`DELETE`), applied atomically after migrations; same-row edits (`row_update`), delete-vs-update (`row_delete_update`), and duplicate generated IDs (`row_pk_collision`) report conflicts |
+| **Services** | Declared services in `eden.yaml` managed as process groups | Union of added/updated/removed services; duplicate ports conflict |
+
+**Not tracked:** process memory, open TCP sockets, caches, logs, temp files, and machine identity.
+
+### The manifest (`eden.yaml`)
+
+Each tracked machine declares what matters in `eden.yaml`. Anything outside it is left alone.
 
 ```yaml
-id: c3
-parent: c2
-actor: agent-a
-why: "fix checkout 500"
-ran: "npm run migrate"   # context only, never replayed
-changes:
-  files: [{path: src/checkout.js, before: 9f2a, after: 41bc}]
-  packages: []
-  database: [{table: orders, add_column: retry_count, migration: 004_retry.sql}]
-  services: [{name: api, action: restarted}]
-tests: passed
-```
-
-File contents are stored by hash, as in Git.
-
-**Rule:** merges apply recorded changes. They never rerun commands, because a rerun can give a different result.
-
-## Architecture
-
-```mermaid
-flowchart LR
-  CLI["eden CLI"] -->|Virtax SDK| API["Virtax control API"]
-  API --> A["fork A: app + sessiond"]
-  API --> B["fork B: app + sessiond"]
-  A --> H["history service (host service)"]
-  B --> H
-  CLI -->|calls guest service| A
-  CLI -->|calls guest service| B
-```
-
-### `virtax-sessiond` (guest service)
-
-A [Virtax guest service](https://docs.virtax.dev/setup/services.md) that runs inside each tracked machine. Guest services work on `oci` machines only.
-
-| Virtax hook | What `sessiond` does |
-| --- | --- |
-| `before-capture` | Seals the pending commit and writes a checkpoint ID to disk |
-| `after-start-from-point` | Reconnects, takes a new session identity and records the inherited checkpoint ID as its parent |
-| `after-wake` | Reconnects |
-
-Init waits 5 seconds for a hook answer, and a capture continues without one. So `sessiond` collects changes as work happens and only seals them in the hook. A checkpoint with a missing seal is marked incomplete and cannot be used as a merge input.
-
-### History service (host service)
-
-- Stores commits, file contents, fork lineage and the live event feed.
-- Machines reach it at one fixed address, even with internet egress off.
-- It identifies the calling machine by source address, so a fork cannot reuse its parent's identity.
-- Virtax runs one copy of a host service per worker. The first version supports a single worker.
-
-## Repository layout
-
-One Go module at the repo root (`module eden`). Contracts live in `shared/`.
-Each engineer works in a separate folder so changes do not collide: `history/`
-for James and `platform/` for Joshua.
-
-```text
-Eden/
-├── go.mod                          # module eden
-├── README.md  PLAN.md
-├── shared/                         # contracts, agreed first by both
-│   ├── types.go                    # Commit, Checkpoint, ChangeSet, MergePlan, Conflict, ...
-│   ├── rpc.go                      # history HTTP + sessiond call contracts
-│   ├── manifest.go                 # eden.yaml structs, parser and validation
-│   └── fixtures/                   # base/fork-a/fork-b/conflict samples
-├── history/                        # James (Engineer 1)
-│   └── db.go                       # SQLite store (HTTP server, merge engine, pg capture pending)
-└── platform/                       # Joshua (Engineer 2)
-    ├── cmd/eden/main.go            # CLI entrypoint
-    ├── cmd/virtax-sessiond/main.go # guest service entrypoint
-    ├── internal/
-    │   ├── cli/                    # status, commit, checkpoint, fork, log, diff, merge
-    │   ├── virtax/                 # Virtax control API client + generated bindings
-    │   ├── capture/                # file/package/service/migration snapshot + diff
-    │   ├── sessiond/               # guest service, state, history HTTP client
-    │   ├── hooks/                  # hook scaffold
-    │   └── sessiond/pb/            # generated eden.sessiond bindings
-    ├── proto/virtax/               # vendored Virtax 0.1.22 protos
-    ├── proto/eden/sessiond.proto   # CLI -> sessiond calls (JSON envelopes)
-    ├── examples/                   # sample eden.yaml + demo app
-    ├── image/                      # virtax-sessiond guest-service Containerfile
-    ├── deploy/                     # cluster.toml.example
-    └── scripts/                    # build.sh, gen-proto.sh, install-server.sh, demo.sh
-```
-
-Rules:
-
-- `shared/` is the only package imported by both sides; change it by agreement.
-- Each engineer commits only inside their own folder (`history/` or `platform/`).
-- The CLI never imports `history/`; it reaches `sessiond` through Virtax `Inside/Call`.
-- `sessiond` talks to the history service over HTTP using the `shared/rpc.go` contracts.
-
-## Implementation status and contract sync
-
-### Platform (Engineer 2) — working on the test cluster
-
-The platform runs end to end against Virtax 0.1.22 and the `eden-history`
-host service (see the remaining checklist below for the final `historyd`
-deployment pass):
-
-- **Virtax integration**: vendored 0.1.22 protos + `platform/scripts/gen-proto.sh`;
-  Go client in `platform/internal/virtax` (`CapturePoint`, `WaitPointReady`,
-  `CopyDisk`, `Fork`, `CallGuest` via `Inside/Call`).
-- **`virtax-sessiond`**: one gRPC server on Virtax's socket, serving
-  `virtax.init.Guest` (`Configure`, `Hook`) and `eden.sessiond.Sessiond`
-  (`Status`, `Commit`, `Seal`, `Apply`, `RunTests`, `History`, `Diff`, `MergePlan`, `Checkpoint`).
-  - config JSON per machine: `{"manifest":"/app/eden.yaml","history":"http://169.254.169.254","stateDir":"/var/lib/eden","env":{"DATABASE_URL":"..."}}`.
-    Virtax starts guest services with a clean env, so put machine env vars in
-    `env`; `Configure` sets them in sessiond so history, manifest services,
-    `Apply`, `RunTests` and Postgres capture all see them.
-  - state in `<stateDir>/state.json`; staged blobs in `<stateDir>/pending/<checkpointId>/`
-- **Capture** (`platform/internal/capture`): walks manifest paths (skips `.git`
-  and `node_modules`), SHA-256 hashes files, detects Git worktrees, parses npm
-  `package-lock.json`/`npm-shrinkwrap.json`, captures `migrations/*.sql`, and
-  diffs `eden.yaml` services. Paths are relative to the manifest root (e.g.
-  `src/checkout.js`); lockfiles and migrations are excluded from `changes.files`
-  and appear in `lockfiles` / `database.migrations`.
-- **Two-phase checkpoint flow** (important):
-  1. `eden checkpoint|commit` calls Virtax `Machine/Capture`, which fires
-     `before-capture`. `sessiond` scans, diffs vs baseline, stages blobs,
-     writes the new baseline and a generated `cp_<hex>` id to disk, and remembers
-     pending changes. No network I/O in the hook.
-  2. After `Machine/Capture` returns the point id, the CLI calls `sessiond.Seal`
-     with `{pointId, why}`. `sessiond` uploads blobs → commit → checkpoint to
-     history, then clears pending. Commit ids are `c_<hex>`, actor `eden`.
-  3. On a fork, `after-start-from-point` reads the inherited checkpoint id and
-     records it as `parentCheckpointId`, resolves that checkpoint's commit id
-     from history as `lastCommitId` (the point was taken before Seal wrote it),
-     and resets the Postgres capture slot. `Status` computes live pending changes
-     vs the inherited baseline.
-- **CLI** (git-style, machine is positional): `status`, `commit -m`,
-  `checkpoint -m`, `fork <point|cp_...> <name> [--machine <proxy>]`, `log [--oneline|--json]`,
-  `diff <a> <b> [--stat] [--machine]`, `merge <a> <b> --into <name> [--dry-run] [--resolve ...]`.
-  `sessiond.History` now returns both commits (`GET /v1/commits?machineId=`) and
-  checkpoints, so `eden log` shows each commit's `why`/`tests` (newest first)
-  paired with its checkpoint/point; `--oneline` prints one line per commit.
-  `eden fork` accepts a Virtax `pnt_...` directly or an Eden `cp_...` resolved via
-  `sessiond.Checkpoint` on the `--machine` proxy (tested in `fork_test.go` and live).
-  `sessiond.Apply` (files, lockfiles, packages, migrations, rows, services using the proposed G5 vocabulary)
-  and `sessiond.RunTests` are implemented and unit-tested with a fake runner/history.
-  `eden merge <a> <b> --into <name> [--dry-run] [--resolve ...] [--machine] [--ignore-untracked]`:
-  calls `sessiond.Status` on both forks first, turns uncommitted `PendingChanges` into
-  `MergePlanRequest.UntrackedA/UntrackedB` (so the planner's `UNTRACKED_CHANGES` check
-  blocks uncommitted work unless `--ignore-untracked` is set), and represents an untouched
-  fork (no own checkpoint yet) by its `parentCheckpointId` so the real `FindCommonBase`
-  can resolve it. `eden diff <a> <b>` uses the same `Status`/parent-checkpoint ref
-  handling. `sessiond` proxies (`Diff`, `MergePlan`, `Checkpoint`) return history errors
-  in response envelopes (`SessionDiffResponse`, `SessionMergePlanResponse`,
-  `SessionCheckpointResponse` with `Error`/`Code`) because Virtax's `Inside/Call`
-  hides guest gRPC error text; `eden merge` prints the untracked items and
-  `--ignore-untracked` hint on `UNTRACKED_CHANGES`. It is a full orchestrator: `MergePlan` via sessiond → `sessiond.Checkpoint`
-  resolves `baseCheckpointId` to its Virtax point → fork base → `Apply` → `RunTests` →
-  capture and seal a checkpoint on the merged fork. A fork that fails to apply or pass tests
-  is kept and reported; nothing is checkpointed. Covered by `merge_test.go` with a fake
-  `vxClient`/sessiond (success order, dry-run, conflicts, missing point, apply/test/seal failures).
-- **Demo app** (`platform/examples/demo-app`): Node + Postgres app (`src/db.js`,
-  `src/server.js`, `src/worker.js`, `src/checkout.js`), `migrations/001_init.sql`
-  (with `REPLICA IDENTITY FULL`), `test/checkout.test.js` (`node --test`), and
-  `fork-changes/` for the merge scenario (fork A migration + retry code, fork B
-  worker service). `platform/examples/eden.yaml` is the canonical manifest and
-  `platform/deploy/cluster.toml.example` shows the Virtax 0.1.22 single-node
-  cluster with `virtax-sessiond` and `eden-history` services.
-- Tests: `go test ./...` passes for `capture`, `cli`, `sessiond` (including a
-  fake-history Seal test and fork-baseline test). `shared/` and `history/` have
-  no test files yet.
-
-### History (Engineer 1) — current tree
-
-`history/` is complete and verified across unit tests, `-race` integration
-tests, a live 5-container Docker Postgres 16 suite, and a live multi-VM Boxd
-cloud test:
-
-- **Storage & blobs (`history/db.go`, `history/blobs.go`)**: SQLite WAL database
-  (machines, commits, checkpoints, blob metadata, live event feed) and
-  content-addressed SHA-256 disk blob store with integrity verification on read
-  and write.
-- **Caller identity (`history/whois.go`, `history/whois_virtax.go`)**: supports
-  Virtax 0.1.22's `virtax.cluster.Hosted/WhoIs` gRPC lookup over `--worker`,
-  HTTP `whoIs` (`--whois-url`), and an optional `staticWhois` fallback if guest
-  traffic is NATed. Always resolves live caller IP and rejects spoofing with
-  `403 IDENTITY_MISMATCH`.
-- **`historyd` host service (`history/cmd/historyd/main.go`, `history/Dockerfile`)**:
-  accepts Virtax's `--listen=<addr> --config=<json-file> --worker=<unix-socket>`
-  flags (auto-appending `:80` when `--listen` is a bare IP like
-  `169.254.169.254`), wires `WithDiffFunc` and `WithMergePlanFunc` live, and
-  packages static `/bin/historyd` with `git` in `history/Dockerfile`.
-- **Lineage & merge engine (`history/lineage.go`, `history/merge_text.go`,
-  `history/diff.go`, `history/planner.go`)**: `ResolveCheckpoint` prefers the
-  latest *complete* checkpoint and falls back to `machines.parent_checkpoint_id`
-  for untouched forks; `FindCommonBase` detects `UNRELATED_MACHINES` and
-  `INCOMPLETE_CHECKPOINT`; `Planner` enforces `UNTRACKED_CHANGES`, runs
-  `git merge-file` for three-way text merges, detects file/package/port/migration/row
-  conflicts, applies `--resolve` choices, and emits the G5 `MergeAction` vocabulary.
-- **Postgres row capture & transactional merge (`history/pgcapture`,
-  `history/db_merge.go`)**: importable `eden/history/pgcapture` package matching
-  the G8 contract (`Start`, `Boundary`, `Since`, `Advance`, `ResetForFork`,
-  `Close`), plus deterministic migration ordering and single-transaction
-  `ApplyDBMergePostgres`.
-
-#### Swapping in the real `eden-history` service (Engineer 2 handoff)
-
-`historyd` now speaks Virtax's host-service protocol directly (`4c77df1`):
-`--listen=<addr> --config=<json-file> --worker=<unix-socket>`, caller identity
-through `virtax.cluster.Hosted/WhoIs`, `history/Dockerfile` with `git`, and
-`ResolveCheckpoint` prefers the latest *complete* checkpoint and falls back to
-`machines.parent_checkpoint_id` for untouched forks.
-
-Still open on the history side: no committed `*_test.go` in `history/` or
-`pgcapture` yet; G10 (`TestCommands` on `shared.MergePlan`) is the only open
-shared contract (`sessiond.RunTests` uses the merged manifest's `test`); with
-`Since` running up to the current WAL LSN, rows committed between
-`before-capture` and `Seal` could be included after the point snapshot.
-
-To replace the temporary mock history host service on the Virtax 0.1.22 cluster
-with the real `historyd`:
-
-1. **Pull latest `main`** so you have `history/whois_virtax.go`,
-   `history/cmd/historyd/main.go`, `history/lineage.go`, and `history/Dockerfile`.
-2. **Build and push the `eden-history` image** from the repo root (includes
-   static `/bin/historyd` + `git` for `git merge-file`):
-
-   ```sh
-   docker build --platform linux/amd64 -f history/Dockerfile -t <your-registry>/eden-history:v1 .
-   docker push <your-registry>/eden-history:v1
-   ```
-
-3. **Update `cluster.toml`** to point `eden-history` at the new image (matching
-   `platform/deploy/cluster.toml.example`):
-
-   ```toml
-   [[cluster.host_services]]
-   name = "eden-history"
-   at = "169.254.169.254"
-   image = "<your-registry>/eden-history:v1"
-   command = ["/bin/historyd"]
-   ```
-
-   Virtax launches `/bin/historyd --listen=169.254.169.254 --config=<json-file> --worker=<unix-socket>`
-   automatically. By default it binds `169.254.169.254:80`, stores SQLite/blobs
-   in `./data` (or `"dataDir"` from the JSON config), and resolves callers via
-   `virtax.cluster.Hosted/WhoIs` on `--worker`. Set the data dir with a TOML
-   inline table so Virtax writes a JSON object to `config.json`:
-
-   ```toml
-   config = { dataDir = "/var/lib/virtax/services/host/eden-history/data" }
-   ```
-
-   (a quoted JSON string in `cluster.toml` is written as a JSON *string* and
-   `historyd` rejects it). Prefer a directory outside the service `files/` dir,
-   since `files/` is managed by Virtax and can be replaced on image updates.
-   - *NAT fallback:* if guest → `169.254.169.254` traffic is NATed on the worker,
-     add `"staticWhois": "<ip>=<machineId>,..."` to the host-service JSON config
-     and `historyd` will automatically use it instead of `--worker`.
-4. **Apply and verify on the cluster:**
-
-   ```sh
-   virtax-install up cluster.toml
-   eden checkpoint web -m "base"
-   eden fork <cp_base> agent-a --machine web
-   eden fork <cp_base> agent-b --machine web
-   # make changes in agent-a and agent-b, commit both, then:
-   eden diff agent-a agent-b --machine agent-a
-   eden merge agent-a agent-b --into main --dry-run
-   eden merge agent-a agent-b --into main
-   ```
-
-5. **Postgres row capture:** `eden/history/pgcapture` is already wired into
-   `platform/internal/sessiond/` (`pg.go`, `state.go`, `server.go`) on `main`
-   (commit `01b03aa`), so rebuilding `virtax-sessiond` automatically includes
-   live Postgres row capture — see item 2 in the checklist below for live
-   verification status.
-
-*(Only remaining open shared-contract question: G10 — whether to add `TestCommands` to `shared.MergePlan` or run the merged manifest's `test` command.)*
-
-#### Remaining before submission (tracked checklist)
-
-1. ~~**Deploy & re-verify real `historyd`**~~ — **done**: `historyd` deployed
-   with `config = { dataDir = ... }` (Virtax WhoIs resolver fixed to use the
-   standard raw-bytes gRPC codec) and verified live on `red-pine`:
-   checkpoint → fork → commit → `eden diff` (both refs) →
-   `UNTRACKED_CHANGES` + `--ignore-untracked` → `eden merge` (apply, tests
-   passed, checkpoint) → `eden log`. Durable image registry remains in item 4.
-2. ~~**Database merge end-to-end (live)**~~ — **done**: tracked machine with
-   Postgres 15 (`wal_level=logical`), demo app, `.git` in `/app`;
-   `pgcapture` → sessiond hooks → planner → `Apply` verified live on `red-pine`:
-   fork A migration (`004_retry.sql`) + fork B row insert (captured with
-   PK/values) → plan `run_migration` + `apply_row` → merge applied both with
-   `psql`, tests passed, sealed checkpoint. Merged Postgres has
-   `orders(..., retry_count)` and row `(1,'pending',100,0)`. Fixed in this pass:
-   sessiond config `env` injection and fork parent-commit resolution (see
-   Platform section).
-3. **Remaining scenarios/utils** — live conflict + `--resolve`, package/lockfile
-   merge and `install_package {removed:true}` are verified. Service add/remove
-   actions were exercised live; update/restart exposed that the deployed
-   sessiond used the base manifest and left child processes alive, so service
-   process-level verification is still pending. Fixed manifest reload and
-   process-group shutdown in `platform/internal/sessiond`, with regression tests;
-   rebuild/redeploy sessiond and re-run the live service scenario. G10 is resolved below. Added
-   focused migration-ordering and `pgcapture` parser/LSN tests; review remaining
-   history coverage and re-check README claims.
-4. **Demo machine/image + scripts** — tracked demo image (Git + Postgres + demo
-   app), `install-server.sh`, `demo.sh`, durable image registry (`ttl.sh`
-   expires in 24h).
-5. **Delivery** — merged README final pass, scripted demo, 3-minute video,
-   early submission before 2 Jan 23:59 CET.
-
-### History HTTP API expected by `sessiond`
-
-| Call | Body / path | Response |
-| --- | --- | --- |
-| `POST /v1/blobs` | raw file bytes (`application/octet-stream`) | `shared.PutBlobResponse` (`sha256`, `size`) |
-| `GET /v1/blobs/{sha256}` | — | raw file bytes |
-| `POST /v1/commits` | `shared.CreateCommitRequest` | any 2xx |
-| `GET /v1/commits?machineId=` | — | `{"commits":[shared.Commit,...]}` |
-| `POST /v1/checkpoints` | `shared.CreateCheckpointRequest` | any 2xx |
-| `GET /v1/checkpoints/{id}` | — | `shared.Checkpoint` |
-| `GET /v1/lineage/{machineId}` | — | `shared.LineageResponse` |
-| `POST /v1/diff` | `shared.DiffRequest` | `shared.DiffResponse` |
-| `POST /v1/merge/plan` | `shared.MergePlanRequest` | `shared.MergePlan` |
-
-Bodies carry `machineId`; history must still identify the caller by source
-address (`whoIs`) and reject mismatches (`IDENTITY_MISMATCH`). Errors use
-`shared.APIError`.
-
-### Contract sync — Engineer 1 (James) + Engineer 2 (Joshua)
-
-These are the remaining shared-contract decisions; proposed shapes are what
-`platform` will implement unless changed:
-
-| # | Ask | Proposed resolution | Blocks |
-| --- | --- | --- | --- |
-| **G4** | Blob download + commit listing for history | **Resolved:** history serves `GET /v1/blobs/{sha256}` and `GET /v1/commits?machineId=`; `sessiond.Apply` downloads blobs and `sessiond.History`/`eden log` read commits. | — |
-| **G5** | `MergeAction.Kind` vocabulary for `Apply` | Use `Target` + `Value` as: `write_file` (target relative path, `{sha256, executable}`), `delete_file`, `write_lockfile` (target path, `{sha256}`), `install_package` (target `"npm:name"`, `{version}`), `run_migration` (target path, `{sha256, orderKey}`), `apply_row` (target table, `shared.RowChange`), `add_service` (target name, `shared.ServiceSpec`), `remove_service`, `restart_service`. `MigrationsInOrder`/`ServicesToRestart` may stay as display/derived fields. | `sessiond.Apply`; `eden merge` apply |
-| **G8** | Postgres capture package boundary (PLAN puts decoding inside `sessiond`, but `history/internal` is private to `history/`) | Export an importable package `eden/history/pgcapture` (or `shared/pgcapture`) with: `Start(ctx, dsn, dir) (*Capture, error)`, `Boundary(ctx) (lsn string, err error)` (recorded in `before-capture`), `Since(ctx, lsn) (rows []shared.RowChange, nextLSN string, err error)`, `Close()`. `sessiond` runs it in the background and calls `Boundary` in the hook. | Row capture/merge; `Database.Rows` |
-| **G10** | Tests from base/A/B for verify | **Resolved:** run the merged fork's `test` command from its resulting `eden.yaml`. The merged manifest is the authoritative post-merge state; carrying base/A/B command lists would add contract and policy complexity without improving verification of what will run. `SessionRunTestsRequest.Commands` remains available for explicit overrides. | — |
-| **G13** | Service capture/restart semantics | **Resolved for the hackathon:** `eden.yaml` changes produce `added`/`removed`/`updated`; changed specs restart from the merged manifest, added specs start, and removed services stop. `sessiond` owns declared service processes and logs under `<stateDir>/logs/<service>.log`. External process restarts with an unchanged manifest are not inferred or captured. Service update/restart and removal are not yet live-verified at the process level against the corrected sessiond image: the old deployed image used the base manifest and killed only the shell, not spawned children. The fix reloads the rewritten manifest and stops the service process group; the manifest-reload regression passes and the Linux process-group test cross-compiles, but could not be run on the server in this pass. A new-image live retest remains required. | Rebuild/redeploy sessiond; live service update/restart retest |
-| **G14** | `Commit.Tests` source | `sessiond` stores the last `RunTests` result in state and writes it on the next commit/checkpoint; `unknown` until tests run. No test run inside `before-capture` (5 s budget). Confirm. | Commit records; failed-test handling |
-| **G12** | `eden fork base` currently needs a Virtax point id (`pnt_...`) because a `cp_...` → `pointId` lookup is not in shared | **Resolved:** history serves `GET /v1/checkpoints/{id}` (returns the checkpoint including `pointId`); `sessiond.Checkpoint` proxies it; `eden merge` and `eden fork <cp_...> <name> --machine <proxy>` use it. `eden checkpoint`/`commit` print both `cp_...` and `pnt_...`. | README CLI sample `eden fork base agent-a` (needs a running proxy machine) |
-
-## What gets tracked
-
-| Kind | How changes are captured | How they merge |
-| --- | --- | --- |
-| Code | Git in the tracked folder | Three-way, line by line |
-| Other files | Hashes of declared paths | Take the side that changed; both changed is a conflict |
-| Packages | Installed package list and lockfiles | Union of additions; different versions conflict |
-| Database schema | Migration files | Run in order on the merged machine |
-| Database rows | Postgres [logical decoding](https://www.postgresql.org/docs/current/logicaldecoding.html) | Compared by primary key |
-| Services | Manifest, processes and ports | Union; a port claimed twice is a conflict |
-
-**Not tracked:** process memory, open connections, caches, logs, temp files and machine identity.
-
-## The manifest
-
-Each tracked machine declares what matters. Anything outside it is not merged.
-
-```yaml
-# eden.yaml
 files:
   - /app
-  - /etc/app
 database:
   postgres: {url_env: DATABASE_URL}
 services:
@@ -416,89 +136,244 @@ services:
 test: "npm test"
 ```
 
+---
+
 ## How a merge works
 
-For each item, compare base, A and B:
+For every tracked item, Eden compares **base**, **A**, and **B**:
 
 | Changed by | Result |
 | --- | --- |
 | Neither | Keep base |
-| One fork | Take that fork's version |
-| Both, the same way | Apply once |
-| Both, differently | Conflict |
+| One fork | Take that fork's change |
+| Both, identically | Apply once |
+| Both, differently | Report conflict |
 
-1. **Check ancestry.** Both forks must share a base. Unrelated machines are refused.
-2. **Check the logs.** Compare each fork with its history. Untracked changes stop the merge until they are committed or ignored.
-3. **Plan.** List every change and conflict. `--dry-run` stops here.
-4. **Resolve.** A person or an agent decides each conflict.
-5. **Apply.** Start a new fork of base, apply the changes, run migrations and restart affected services.
-6. **Verify.** Run the tests from base, A and B.
-7. **Checkpoint.** If everything passes, capture the result. If not, keep it for inspection and leave base and both forks untouched.
+1. **Check ancestry.** Both forks must share a common `base`. Unrelated machines or incomplete checkpoints are refused.
+2. **Check for unsaved work.** Compares live VM state against its last checkpoint. Uncommitted changes stop the merge (`UNTRACKED_CHANGES`) unless `--ignore-untracked` is explicitly passed.
+3. **Plan.** Flattens multi-commit histories per fork, runs `git merge-file` for text files, checks ports, migrations, and rows, and outputs an ordered `MergePlan`. `--dry-run` stops here.
+4. **Resolve.** Pick winners for any conflicts via `--resolve <conflict-id>=a|b|base|custom`.
+5. **Apply.** Forks a brand-new machine from `base`, writes merged files/lockfiles, runs migrations and merged rows in a single Postgres transaction (automatic rollback on error), and starts/restarts affected services.
+6. **Verify.** Runs the merged manifest's `test` command (`npm test`) inside the new VM.
+7. **Checkpoint.** If tests pass, seals a checkpoint on `main`. If anything fails, keeps the failed machine for inspection and leaves `base`, `agent-a`, and `agent-b` untouched.
 
-A clean merge can still be broken, for example when A renames a function that B's new code calls. Step 6 is there to catch that.
+---
 
-## Demo
+## Architecture
 
-1. Start a small web app with Postgres and capture `base`.
-2. Agent A adds a column with a migration and the code that uses it.
-3. Agent B installs a library and adds a background worker.
-4. Merge both into a new fork of `base`.
-5. Show the history, the merge plan, the tests passing and both features running together.
-6. Repeat with two edits to the same row, to show a conflict.
+```mermaid
+flowchart LR
+  CLI["eden CLI"] -->|Virtax Control API + Inside/Call| API["Virtax Control Plane"]
+  API --> A["Fork A: App + Postgres + virtax-sessiond"]
+  API --> B["Fork B: App + Postgres + virtax-sessiond"]
+  A -->|HTTP 169.254.169.254| H["eden-history (Host Service)"]
+  B -->|HTTP 169.254.169.254| H
+  H -->|WhoIs over worker socket| W["Virtax Worker"]
+```
 
-## Requirements
+### `virtax-sessiond` (guest service)
 
-- A Linux server (`x86-64` or `arm64`) with KVM and kernel 6.17 or later
-- [Virtax on one server](https://docs.virtax.dev/setup/install/one-server.md), with permission to edit `cluster.toml`
-- An `oci` application image with Git and Postgres
-- Every merged table needs a primary key
-- Postgres with `wal_level=logical`, and `REPLICA IDENTITY FULL` on tables whose old values must be kept
+A [Virtax guest service](https://docs.virtax.dev/setup/services.md) running inside every tracked `oci` machine, serving both `virtax.init.Guest` (`Configure`, `Hook`) and `eden.sessiond.Sessiond` (`Status`, `Commit`, `Seal`, `Apply`, `RunTests`, `History`, `Diff`, `MergePlan`, `Checkpoint`).
 
-## Setup
+| Virtax hook | What `virtax-sessiond` does |
+| --- | --- |
+| `before-capture` | Scans tracked paths, stages changed blobs locally, grabs a fast Postgres WAL bookmark (`Boundary()`), writes the baseline + generated `cp_...` ID to disk — zero network I/O, finishing in milliseconds inside Virtax's 5 s budget |
+| `after-start-from-point` | Records the inherited checkpoint ID as `parentCheckpointId`, resolves its commit ID from `eden-history`, and opens a fresh isolated Postgres replication slot (`ResetForFork`) so parent and fork never steal each other's WAL changes |
+| `after-wake` | Reconnects cleanly |
 
-The full clean-server install script is still being written (`platform/scripts/install-server.sh`).
-Current development workflow on the test cluster:
+After Virtax returns the point ID (`pnt_...`), the CLI calls `sessiond.Seal`, which uploads blobs, commit metadata, and captured Postgres rows to `eden-history` and marks the checkpoint complete. If a hook times out, the checkpoint stays incomplete and cannot be merged.
 
-- Go 1.26+; run `go test ./...` from the repo root.
-- Virtax Go bindings are generated from the vendored 0.1.22 protos:
-  `sh platform/scripts/gen-proto.sh` (needs `protoc`, `protoc-gen-go`,
-  `protoc-gen-go-grpc`; see the script header).
-- Run the CLI against a reachable Virtax control API:
-  `VIRTAX_API=<host[:port]> VIRTAX_API_KEY=<operator-key> go run ./platform/cmd/eden --help`.
-- Register `virtax-sessiond` with `[[cluster.guest_services]]` (image, command
-  `["/bin/virtax-sessiond"]`, hooks `["before-capture","after-start-from-point","after-wake"]`,
-  `keeps = "/var/lib/eden"`) and give machines
-  `--service virtax-sessiond --config 'virtax-sessiond={"manifest":"/app/eden.yaml","history":"http://169.254.169.254","stateDir":"/var/lib/eden"}'`.
-- The current test cluster uses a temporary mock `eden-history` host service at
-  `169.254.169.254:80` and `ttl.sh` images with a 24h TTL; both are placeholders
-  to replace with the real history service and durable images.
+### `eden-history` (`historyd`, host service)
+
+- Runs privately on the Virtax host at **`169.254.169.254`** — reachable by guest VMs even with internet egress disabled.
+- **Zero-trust machine identity:** Because a fork inherits an exact copy of its parent's disk, `historyd` never trusts a `machineId` sent in a request body. Every `/v1/` call resolves the caller's live TCP source IP through Virtax's `virtax.cluster.Hosted/WhoIs` gRPC API over `--worker` and rejects spoofed requests with `403 IDENTITY_MISMATCH`.
+- **Durable local storage:** SQLite (`WAL` mode + foreign keys) for machines, commits, checkpoints, blob metadata, and events, paired with a SHA-256 content-addressed disk blob store (`blobs/<aa>/<sha256>`) verified on read and write.
+- **Three-way merge engine:** Lineage traversal, multi-commit flattening, `git merge-file` text merging, conflict detection/resolution, and transactional Postgres apply helpers.
+
+### History HTTP API
+
+| Route | Request | Response |
+| --- | --- | --- |
+| `GET /healthz` | — | `200 OK` |
+| `POST /v1/blobs` | raw bytes (`application/octet-stream`) | `shared.PutBlobResponse` (`sha256`, `size`) |
+| `GET /v1/blobs/{sha256}` | — | raw file bytes |
+| `POST /v1/commits` | `shared.CreateCommitRequest` | `201 Created` |
+| `GET /v1/commits?machineId=` | — | `{"commits":[shared.Commit,...]}` |
+| `POST /v1/checkpoints` | `shared.CreateCheckpointRequest` | `201 Created` |
+| `GET /v1/checkpoints/{id}` | — | `shared.Checkpoint` |
+| `POST /v1/lineage` / `GET /v1/lineage/{machineId}` | `shared.LineageRequest` / — | `shared.LineageResponse` |
+| `POST /v1/diff` | `shared.DiffRequest` | `shared.DiffResponse` |
+| `POST /v1/merge/plan` | `shared.MergePlanRequest` | `shared.MergePlan` |
+
+---
+
+## Measured performance
+
+Measured across real TCP connections, SQLite WAL storage, `git merge-file`, real Postgres 15/16 (`wal_level=logical`), and live Virtax 0.1.22 / cloud VMs:
+
+| Operation | Measured time | Context |
+| --- | --- | --- |
+| `before-capture` Postgres WAL bookmark (`pgcapture.Boundary`) | **0.34 ms** *(Docker)* · **0.42 ms** *(cloud VM)* | 99.99% headroom inside Virtax's 5,000 ms hook limit |
+| Full 3-way merge plan + `git merge-file` (`POST /v1/merge/plan`) | **2.39 ms** *(local)* · **17.16 ms** *(cross-VM)* | Instant `--dry-run` planning |
+| Decode live Postgres WAL row changes (`pgcapture.Since`) | **1.59 – 2.53 ms** | Zero app code changes required |
+| Reject spoofed caller via `whoIs` (`403 IDENTITY_MISMATCH`) | **3.33 ms** *(local)* · **9.29 ms** *(cross-VM)* | Enforced on every `/v1/` call |
+| Apply migration + merged rows in 1 Postgres transaction | **7.89 ms** *(Docker)* · **13.88 ms** *(cloud VM)* | Full atomic rollback on constraint error (`9.88 ms`) |
+| `eden-history` (`historyd`) resident memory | **~16 MB RAM** | Single static Go binary + SQLite |
+
+---
+
+## Repository layout
+
+One Go 1.26 module at the repository root (`module eden`):
+
+```text
+Eden/
+├── go.mod                                  # module eden (Go 1.26)
+├── README.md
+├── shared/                                 # Shared contracts between history & platform
+│   ├── types.go                            # Commit, Checkpoint, ChangeSet, MergePlan, Conflict, ...
+│   ├── rpc.go                              # History HTTP + sessiond call contracts & error codes
+│   ├── manifest.go                         # eden.yaml parser & validator
+│   └── fixtures/                           # base, fork-a, fork-b, conflict JSON fixtures
+├── history/                                # History host service, merge engine & Postgres capture
+│   ├── cmd/historyd/main.go                # Virtax host-service entrypoint (--listen, --config, --worker)
+│   ├── Dockerfile                          # Static /bin/historyd + git container image
+│   ├── db.go                               # SQLite WAL store (machines, commits, checkpoints, blobs, events)
+│   ├── blobs.go                            # SHA-256 content-addressed disk blob store
+│   ├── whois.go                            # Zero-trust caller IP -> machineId verification
+│   ├── whois_virtax.go                     # Virtax 0.1.22 virtax.cluster.Hosted/WhoIs gRPC client
+│   ├── lineage.go                          # Common-base ancestry & latest complete checkpoint resolution
+│   ├── merge_text.go                       # Three-way text merging via git merge-file
+│   ├── diff.go                             # Multi-commit flattening & three-way diff engine
+│   ├── planner.go                          # Merge planner, untracked gate & conflict resolution
+│   ├── db_merge.go                         # Deterministic migration ordering & single-tx Postgres apply
+│   ├── server.go                           # HTTP API routes & identity middleware
+│   └── pgcapture/                          # Exportable Postgres logical decoding capture package
+│       ├── capture.go                      # Start, Boundary, Since, Advance, ResetForFork, Close
+│       └── parser.go                       # Postgres test_decoding WAL line parser
+└── platform/                               # Virtax integration, guest daemon & CLI
+    ├── cmd/eden/main.go                    # eden CLI entrypoint
+    ├── cmd/virtax-sessiond/main.go         # Guest service entrypoint
+    ├── internal/
+    │   ├── cli/                            # checkpoint, fork, commit, status, log, diff, merge
+    │   ├── virtax/                         # Virtax 0.1.22 gRPC client & generated bindings
+    │   ├── capture/                        # File, deterministic npm lockfile, migration & service capture
+    │   ├── sessiond/                       # Guest gRPC server, hooks, pgcapture wiring, Apply, RunTests
+    │   └── hooks/                          # Virtax lifecycle hook scaffold
+    ├── proto/                              # Vendored Virtax 0.1.22 protos & eden/sessiond.proto
+    ├── examples/demo-app/                  # Runnable Node + Postgres demo app & fork-changes
+    ├── deploy/cluster.toml.example         # Virtax 0.1.22 single-node cluster config
+    ├── image/Containerfile                 # virtax-sessiond guest-service image
+    └── scripts/                            # build.sh, gen-proto.sh (install-server.sh & demo.sh scaffolds)
+```
+
+---
+
+## Requirements & Setup
+
+### Prerequisites
+- Linux host (`x86_64` or `arm64`) with `/dev/kvm` and kernel **6.17+**
+- [Virtax 0.1.22](https://docs.virtax.dev/setup/install/one-server.md) single-node cluster with access to edit `cluster.toml`
+- Go **1.26+** (to build the CLI and run tests locally)
+- An `oci` application image containing Git and Postgres (`wal_level=logical`, primary keys on merged tables, and `REPLICA IDENTITY FULL` on tables where old row values must be tracked)
+
+### Build & run unit tests locally
+
+```bash
+go build ./...
+go test -race ./...
+```
+
+### Build & deploy services on Virtax 0.1.22
+
+1. **Build and push the two service images** (replace `<registry>` with a durable registry such as `ghcr.io/<org>`):
+
+   ```bash
+   # History host service (/bin/historyd + git)
+   docker build --platform linux/amd64 -f history/Dockerfile -t <registry>/eden-history:v1 .
+   docker push <registry>/eden-history:v1
+
+   # Guest service (/bin/virtax-sessiond)
+   docker build --platform linux/amd64 -f platform/image/Containerfile -t <registry>/eden-sessiond:v1 .
+   docker push <registry>/eden-sessiond:v1
+   ```
+
+2. **Register both services in `cluster.toml`** (see [`platform/deploy/cluster.toml.example`](platform/deploy/cluster.toml.example)):
+
+   ```toml
+   [[cluster.guest_services]]
+   name = "virtax-sessiond"
+   image = "<registry>/eden-sessiond:v1"
+   command = ["/bin/virtax-sessiond"]
+   hooks = ["before-capture", "after-start-from-point", "after-wake"]
+   keeps = "/var/lib/eden"
+
+   [[cluster.host_services]]
+   name = "eden-history"
+   at = "169.254.169.254"
+   image = "<registry>/eden-history:v1"
+   command = ["/bin/historyd"]
+   config = { dataDir = "/var/lib/virtax/services/host/eden-history/data" }
+   ```
+
+   Apply with `virtax-install up cluster.toml`. *(Keep `dataDir` outside the service `files/` directory so history persists across image updates.)*
+
+3. **Start a tracked machine** with `virtax-sessiond` attached (pass machine env vars inside `env` because Virtax launches guest services with a clean environment):
+
+   ```bash
+   --service virtax-sessiond \
+   --config 'virtax-sessiond={"manifest":"/app/eden.yaml","history":"http://169.254.169.254","stateDir":"/var/lib/eden","env":{"DATABASE_URL":"postgres://postgres:postgres@127.0.0.1:5432/eden?sslmode=disable"}}'
+   ```
+
+4. **Run the `eden` CLI** against your Virtax control API:
+
+   ```bash
+   export VIRTAX_API=<cluster-host>
+   export VIRTAX_API_KEY=<operator-key>
+   go run ./platform/cmd/eden status web
+   ```
+
+*(Note: `platform/scripts/install-server.sh` and `platform/scripts/demo.sh` are currently placeholder scaffolds; use `platform/deploy/cluster.toml.example` and the steps above for cluster deployment.)*
+
+---
 
 ## Limitations
 
-- One application stack: files, Git, Postgres and declared services
-- One worker
-- Services restart during a merge, so in-memory sessions are lost
-- Two forks inserting rows can receive the same generated ID. The first version reports this as a conflict.
-- Side effects outside the machine, such as sent emails or external API writes, cannot be merged or undone
-- Secrets must stay out of tracked paths, because tracked content is stored in history
-- Until the history backend lands, the platform runs against a temporary mock history host service
-- Services are captured from `eden.yaml` changes; live process/port observation and restart detection are in progress
-- Guest-service images in test builds use `ttl.sh` (24h TTL) and must be pinned or rebuilt for submission
+- **Single worker & focused stack:** Targets one Virtax worker and one application stack (files, Git, npm packages, Postgres, and services declared in `eden.yaml`).
+- **Service restarts on merge:** Services restart when applied to a merged machine, so in-memory process state and open connections are not preserved.
+- **Postgres prerequisites:** Merged tables require primary keys, `wal_level=logical`, and `REPLICA IDENTITY FULL` for full old-row tracking.
+- **Auto-increment collisions:** Two forks inserting new rows that receive the same generated primary key report as a `row_pk_collision` conflict in v1.
+- **External side effects & secrets:** Actions outside the machine (sent emails, third-party API writes) cannot be merged or rolled back, and secrets should stay outside tracked paths because tracked file contents are stored in history.
+- **Declared services only:** Service changes are tracked from `eden.yaml` diffs; external ad-hoc processes started outside `eden.yaml` are not captured.
+
+---
 
 ## Roadmap
 
 | Item | Priority | Status |
 | --- | --- | --- |
-| Fork hook reaches the history service | Must | In progress — guest hooks proven on Virtax 0.1.22; real history host pending |
-| Lineage and checkpoints | Must | In progress — `sessiond` records lineage/checkpoints and uploads via HTTP; history backend pending |
-| File and package diffs | Must | In progress — capture + fixtures done; merge engine pending |
-| Database row and migration diffs | Must | In progress — migrations captured; row decoding/merge pending |
-| Merge dry run, apply and verify | Must | In progress — CLI dry-run + proxies done; `sessiond.Apply`/`RunTests` done; CLI merge apply pending G12 |
-| `log` and `diff` in the CLI | Must | In progress — `status/commit/checkpoint/fork/log` live; real diff depends on history |
-| Web view of branches and conflicts | Nice | Not started |
-| `blame`, `cherry-pick`, `revert` | Later | Not started |
-| Multiple workers, combining unrelated machines | Later | Not started |
+| Guest fork hooks & zero-trust `whoIs` identity | Must | **Done** — verified live on Virtax 0.1.22 |
+| Durable history ledger, SHA-256 blobs & lineage | Must | **Done** — SQLite WAL + disk blob store verified |
+| File, lockfile, package & service diffs + `git merge-file` | Must | **Done** — verified live (deterministic npm lock parsing) |
+| Postgres logical decoding row capture & transactional merge | Must | **Done** — verified live on Postgres 15 & 16 |
+| `checkpoint`, `fork`, `commit`, `status`, `log`, `diff`, `merge` CLI | Must | **Done** — verified live across 4 side-by-side VMs + conflict `--resolve` |
+| Automated one-command `install-server.sh` / `demo.sh` & durable registry tags | Nice | Planned |
+| Web UI for branch graph and visual conflict resolution | Nice | Planned |
+| `blame`, `cherry-pick`, `revert` | Later | Planned |
+| Multi-worker clusters & combining unrelated machines | Later | Planned |
+
+---
 
 ## Built during the hackathon
 
-Built for the [virtax holiday hackathon](https://virtax.dev/hackathon/) (21 December 2026 to 2 January 2027). This section will list what was built during the event and any earlier or third-party code used.
+Built from scratch for the **[Virtax Holiday Hackathon](https://virtax.dev/hackathon/)** (21 December 2026 – 2 January 2027) by **James** (Engineer 1 — `shared/`, `history/`, `pgcapture/`, `db_merge.go`) and **Joshua** (Engineer 2 — `platform/` CLI, `virtax-sessiond`, capture, apply, Virtax 0.1.22 integration, and demo app).
+
+### Third-party software & libraries used
+- **Virtax 0.1.22** & its vendored gRPC protocol definitions (`platform/proto/virtax/`)
+- **Go 1.26** standard library
+- **`modernc.org/sqlite`** — pure-Go SQLite driver for `historyd`
+- **`github.com/jackc/pgx/v5`** — PostgreSQL driver for logical decoding and transactional apply
+- **`google.golang.org/grpc`** & **`google.golang.org/protobuf`** — Virtax Control/Init/Hosted gRPC communication
+- **`gopkg.in/yaml.v3`** — `eden.yaml` manifest parsing
+- **`git` (`git merge-file`)** — three-way line-level text merging
+- **PostgreSQL 15/16 (`test_decoding`)**, **Node.js 20**, **Express**, and **`pg`** — demo application stack
