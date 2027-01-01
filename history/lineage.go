@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 // LineageResult captures the shared base checkpoint between two forks and the commits made on each side since that base.

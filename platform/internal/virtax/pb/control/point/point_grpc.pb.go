@@ -8,7 +8,7 @@ package point
 
 import (
 	context "context"
-	machine "eden/platform/internal/virtax/pb/machine"
+	machine "github.com/cridiv/Eden/platform/internal/virtax/pb/machine"
 	grpc "google.golang.org/grpc"
 	codes "google.golang.org/grpc/codes"
 	status "google.golang.org/grpc/status"

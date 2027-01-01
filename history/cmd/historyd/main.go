@@ -19,7 +19,7 @@ import (
 	"syscall"
 	"time"
 
-	"eden/history"
+	"github.com/cridiv/Eden/history"
 )
 
 type historydConfig struct {

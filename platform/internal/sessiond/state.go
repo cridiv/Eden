@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"time"
 
-	"eden/platform/internal/capture"
-	"eden/shared"
+	"github.com/cridiv/Eden/platform/internal/capture"
+	"github.com/cridiv/Eden/shared"
 )
 
 const (

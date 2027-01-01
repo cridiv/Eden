@@ -12,8 +12,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	sessiondpb "eden/platform/internal/sessiond/pb"
-	"eden/shared"
+	sessiondpb "github.com/cridiv/Eden/platform/internal/sessiond/pb"
+	"github.com/cridiv/Eden/shared"
 )
 
 type fakeVx struct {

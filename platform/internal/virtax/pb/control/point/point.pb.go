@@ -7,7 +7,7 @@
 package point
 
 import (
-	machine "eden/platform/internal/virtax/pb/machine"
+	machine "github.com/cridiv/Eden/platform/internal/virtax/pb/machine"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"

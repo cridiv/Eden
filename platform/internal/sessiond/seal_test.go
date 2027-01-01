@@ -14,8 +14,8 @@ import (
 	"sync"
 	"testing"
 
-	initpb "eden/platform/internal/virtax/pb/initpb"
-	"eden/shared"
+	initpb "github.com/cridiv/Eden/platform/internal/virtax/pb/initpb"
+	"github.com/cridiv/Eden/shared"
 )
 
 func TestSealUploadsToHistory(t *testing.T) {

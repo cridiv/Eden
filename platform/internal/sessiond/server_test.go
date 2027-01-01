@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	initpb "eden/platform/internal/virtax/pb/initpb"
-	"eden/shared"
+	initpb "github.com/cridiv/Eden/platform/internal/virtax/pb/initpb"
+	"github.com/cridiv/Eden/shared"
 )
 
 func TestConfigureSetsConfigEnv(t *testing.T) {

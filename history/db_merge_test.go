@@ -3,7 +3,7 @@ package history
 import (
 	"testing"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 func TestOrderMigrationsSortsAndDeduplicates(t *testing.T) {

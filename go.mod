@@ -1,4 +1,4 @@
-module eden
+module github.com/cridiv/Eden
 
 go 1.26.0
 

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	sessiondpb "eden/platform/internal/sessiond/pb"
-	"eden/shared"
+	sessiondpb "github.com/cridiv/Eden/platform/internal/sessiond/pb"
+	"github.com/cridiv/Eden/shared"
 )
 
 const diffUsage = "usage: eden diff <a> <b> [--stat] [--machine <name>]"

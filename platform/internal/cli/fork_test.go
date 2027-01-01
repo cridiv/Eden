@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	sessiondpb "eden/platform/internal/sessiond/pb"
+	sessiondpb "github.com/cridiv/Eden/platform/internal/sessiond/pb"
 )
 
 func TestForkFromPointID(t *testing.T) {

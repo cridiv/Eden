@@ -1,0 +1,132 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release-cli:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Resolve release tag
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests
+        run: go test ./shared/... ./history/... ./platform/...
+
+      - name: Build CLI binaries
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          mkdir -p dist
+          for target in darwin/arm64 darwin/amd64 linux/amd64 linux/arm64; do
+            GOOS="${target%/*}"
+            GOARCH="${target#*/}"
+            STAGING="dist/stage_${GOOS}_${GOARCH}"
+            mkdir -p "$STAGING"
+            echo "Building eden for ${GOOS}/${GOARCH}..."
+            CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build \
+              -trimpath \
+              -ldflags "-s -w -X github.com/cridiv/Eden/platform/internal/cli.Version=${TAG}" \
+              -o "${STAGING}/eden" \
+              ./platform/cmd/eden
+            tar -C "$STAGING" -czf "dist/eden_${GOOS}_${GOARCH}.tar.gz" eden
+            rm -rf "$STAGING"
+          done
+          cd dist
+          sha256sum eden_*.tar.gz > checksums.txt
+
+      - name: Upload GitHub Release assets
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          files: dist/*
+          generate_release_notes: true
+
+  publish-images:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Resolve release tag
+        id: version
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push eden-history image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: history/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/cridiv/eden-history:${{ steps.version.outputs.tag }}
+            ghcr.io/cridiv/eden-history:latest
+
+      - name: Cross-compile virtax-sessiond
+        run: |
+          mkdir -p platform/.virtax/bin
+          GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build \
+            -trimpath \
+            -ldflags "-s -w" \
+            -o platform/.virtax/bin/virtax-sessiond \
+            ./platform/cmd/virtax-sessiond
+
+      - name: Build and push eden-sessiond image
+        uses: docker/build-push-action@v6
+        with:
+          context: platform/.virtax/bin
+          file: platform/image/Containerfile
+          platforms: linux/amd64
+          push: true
+          tags: |
+            ghcr.io/cridiv/eden-sessiond:${{ steps.version.outputs.tag }}
+            ghcr.io/cridiv/eden-sessiond:latest

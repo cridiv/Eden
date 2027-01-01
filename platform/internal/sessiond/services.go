@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 type managedService struct {

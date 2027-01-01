@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 func TestScanAndDiff(t *testing.T) {

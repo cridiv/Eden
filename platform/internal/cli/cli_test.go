@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 func TestParseMessageArgs(t *testing.T) {

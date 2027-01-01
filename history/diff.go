@@ -9,7 +9,7 @@ import (
 	"slices"
 	"sort"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 // NetChanges holds the flattened net effect of a sequence of commits on one branch.

@@ -15,12 +15,12 @@ import (
 	"google.golang.org/grpc/credentials"
 	"google.golang.org/grpc/credentials/insecure"
 
-	clusterpb "eden/platform/internal/virtax/pb/cluster"
-	diskpb "eden/platform/internal/virtax/pb/control/disk"
-	insidepb "eden/platform/internal/virtax/pb/control/inside"
-	controlmachine "eden/platform/internal/virtax/pb/control/machine"
-	pointpb "eden/platform/internal/virtax/pb/control/point"
-	vxmachine "eden/platform/internal/virtax/pb/machine"
+	clusterpb "github.com/cridiv/Eden/platform/internal/virtax/pb/cluster"
+	diskpb "github.com/cridiv/Eden/platform/internal/virtax/pb/control/disk"
+	insidepb "github.com/cridiv/Eden/platform/internal/virtax/pb/control/inside"
+	controlmachine "github.com/cridiv/Eden/platform/internal/virtax/pb/control/machine"
+	pointpb "github.com/cridiv/Eden/platform/internal/virtax/pb/control/point"
+	vxmachine "github.com/cridiv/Eden/platform/internal/virtax/pb/machine"
 )
 
 // Config describes how to reach the Virtax control API.

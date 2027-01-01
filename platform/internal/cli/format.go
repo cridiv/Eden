@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 func changeLines(cs shared.ChangeSet) []string {

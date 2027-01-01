@@ -7,9 +7,9 @@ import (
 	"strings"
 	"time"
 
-	"eden/history/pgcapture"
-	"eden/platform/internal/capture"
-	"eden/shared"
+	"github.com/cridiv/Eden/history/pgcapture"
+	"github.com/cridiv/Eden/platform/internal/capture"
+	"github.com/cridiv/Eden/shared"
 )
 
 // pgCapturer is the subset of *pgcapture.Capture used by virtax-sessiond.

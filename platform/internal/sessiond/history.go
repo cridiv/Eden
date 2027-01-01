@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 type historyClient struct {

@@ -9,7 +9,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 func scanFiles(roots []string) (map[string]FileSnapshot, map[string][]byte, error) {
