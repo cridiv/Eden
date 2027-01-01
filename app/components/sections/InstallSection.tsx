@@ -10,8 +10,9 @@ const REQUIREMENTS = [
   "Go 1.26+ for go install (or use the prebuilt binary)",
 ];
 
-const GO_INSTALL = "go install github.com/cridiv/Eden/platform/cmd/eden@latest\neden version";
+const GO_INSTALL = "go install github.com/cridiv/Eden/platform/cmd/eden@v0.1.0\neden version";
 const CURL_INSTALL = "curl -fsSL https://raw.githubusercontent.com/cridiv/Eden/main/install.sh | sh\neden version";
+const SKILL_INSTALL = "npx skills add cridiv/Eden";
 
 export default function InstallSection() {
   return (
@@ -31,7 +32,7 @@ export default function InstallSection() {
                 <div className="min-w-0 font-mono text-[12px] leading-relaxed text-ink">
                   <div className="break-all">
                     <span className="mr-2 select-none text-forest">$</span>
-                    go install github.com/cridiv/Eden/platform/cmd/eden@latest
+                    go install github.com/cridiv/Eden/platform/cmd/eden@v0.1.0
                   </div>
                   <div className="mt-1 break-all">
                     <span className="mr-2 select-none text-forest">$</span>
@@ -53,6 +54,16 @@ export default function InstallSection() {
                   </div>
                 </div>
                 <CopyButton text={CURL_INSTALL} variant="light" className="self-start sm:self-center" />
+              </div>
+
+              <div className="flex flex-col gap-3 rounded-3xl border border-line-light bg-surface p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
+                <div className="min-w-0 font-mono text-[12px] leading-relaxed text-ink">
+                  <div className="break-all">
+                    <span className="mr-2 select-none text-forest">$</span>
+                    npx skills add cridiv/Eden
+                  </div>
+                </div>
+                <CopyButton text={SKILL_INSTALL} variant="light" className="self-start sm:self-center" />
               </div>
             </div>
 

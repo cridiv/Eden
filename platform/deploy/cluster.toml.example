@@ -7,7 +7,8 @@
 # Secrets and the operator API key are written to .virtax-state/ next to the
 # cluster file; keep that directory private and never commit it.
 #
-# Replace the ttl.sh image tags below with durable images you built yourself:
+# Uses the published v0.1.0 images from GitHub Container Registry (ghcr.io).
+# Or build your own from:
 #   - virtax-sessiond: ./platform/image/Containerfile
 #   - eden-history:    history/Dockerfile (static /bin/historyd + git)
 
@@ -51,7 +52,7 @@ addresses = ["203.0.113.10"]
 # Eden's guest service: runs inside each tracked oci machine.
 [[cluster.guest_services]]
 name = "virtax-sessiond"
-image = "ttl.sh/eden-sessiond-YYYYMMDD-N:24h"
+image = "ghcr.io/cridiv/eden-sessiond:v0.1.0"
 command = ["/bin/virtax-sessiond"]
 hooks = ["before-capture", "after-start-from-point", "after-wake"]
 keeps = "/var/lib/eden"
@@ -64,6 +65,6 @@ keeps = "/var/lib/eden"
 [[cluster.host_services]]
 name = "eden-history"
 at = "169.254.169.254"
-image = "ttl.sh/eden-historyd-YYYYMMDD-N:24h"
+image = "ghcr.io/cridiv/eden-history:v0.1.0"
 command = ["/bin/historyd"]
 config = { dataDir = "/var/lib/virtax/services/host/eden-history/data" }

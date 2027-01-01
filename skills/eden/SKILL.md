@@ -23,7 +23,7 @@ If `eden` is not installed:
 
 ```bash
 # Primary (recommended — requires Go 1.26+)
-go install github.com/cridiv/Eden/platform/cmd/eden@latest
+go install github.com/cridiv/Eden/platform/cmd/eden@v0.1.0
 
 # Alternative (prebuilt macOS/Linux binary — no Go required)
 curl -fsSL https://raw.githubusercontent.com/cridiv/Eden/main/install.sh | sh
