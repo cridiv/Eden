@@ -45,11 +45,11 @@ export default function ShapeWaves({
       maskCanvas.height = height;
       maskCtx.clearRect(0, 0, width, height);
       maskCtx.fillStyle = "#ffffff";
-      const fontSize = Math.min(width * 0.36, height * 1.38);
+      const fontSize = Math.min(width * 0.34, height * 1.65);
       maskCtx.font = `700 ${fontSize}px var(--font-eleko), system-ui, sans-serif`;
       maskCtx.textAlign = "center";
       maskCtx.textBaseline = "alphabetic";
-      maskCtx.fillText(wordmark, width * 0.5, height * 0.96);
+      maskCtx.fillText(wordmark, width * 0.5, height * 1.24);
       maskData = maskCtx.getImageData(0, 0, width, height).data;
     };
 

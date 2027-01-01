@@ -25,10 +25,10 @@ const COLUMNS = [
 
 export default function Footer() {
   return (
-    <footer className="bg-night px-4 pt-16 pb-10 text-night-ink sm:px-6 lg:px-10">
-      <div className="mx-auto w-full max-w-6xl overflow-hidden rounded-[2rem] border border-line-dark bg-night-2">
+    <footer className="w-full border-t border-line-dark bg-night-2 text-night-ink">
+      <div className="w-full overflow-hidden">
         {/* Top CTA Card with GradientWaves */}
-        <div className="relative overflow-hidden border-b border-line-dark bg-night-3 px-6 py-16 text-center sm:px-10 sm:py-20">
+        <div className="relative overflow-hidden border-b border-line-dark bg-night-3 px-5 py-20 text-center sm:px-8 sm:py-24 lg:px-12">
           <div aria-hidden="true" className="pointer-events-none absolute inset-0">
             <GradientWaves horizonColor="#0b2317" waveColor="#31c776" />
           </div>
@@ -66,7 +66,7 @@ export default function Footer() {
         </div>
 
         {/* Middle Brand & Navigation Row */}
-        <div className="grid gap-10 px-6 py-12 sm:px-10 md:grid-cols-[1.2fr_1fr] md:items-start">
+        <div className="mx-auto grid w-full max-w-7xl gap-10 px-5 py-14 sm:px-8 md:grid-cols-[1.2fr_1fr] md:items-start lg:px-12">
           <div>
             <a
               href="#top"
