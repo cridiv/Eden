@@ -122,29 +122,42 @@ func TestServiceStopKillsChildProcess(t *testing.T) {
 	}
 
 	deadline := time.Now().Add(3 * time.Second)
-	var pid []byte
+	var pid string
 	for time.Now().Before(deadline) {
-		var err error
-		pid, err = os.ReadFile(pidFile)
-		if err == nil {
+		raw, err := os.ReadFile(pidFile)
+		if err == nil && strings.TrimSpace(string(raw)) != "" {
+			pid = strings.TrimSpace(string(raw))
 			break
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	if len(pid) == 0 {
+	if pid == "" {
 		t.Fatal("service child did not write its pid")
 	}
 
 	if err := manager.Stop("worker"); err != nil {
 		t.Fatalf("Stop: %v", err)
 	}
-	stat, err := os.ReadFile("/proc/" + strings.TrimSpace(string(pid)) + "/stat")
-	if err == nil {
-		fields := strings.Fields(string(stat))
-		if len(fields) < 3 || fields[2] != "Z" {
-			t.Fatalf("child process still running after stop: stat=%q", stat)
+
+	// Wait briefly for init (PID 1) to reap the killed child process on Linux.
+	stopDeadline := time.Now().Add(2 * time.Second)
+	var lastStat []byte
+	for {
+		stat, err := os.ReadFile("/proc/" + pid + "/stat")
+		if os.IsNotExist(err) {
+			return
 		}
-	} else if !os.IsNotExist(err) {
-		t.Fatalf("inspect child process after stop: %v", err)
+		if err != nil {
+			t.Fatalf("inspect child process after stop: %v", err)
+		}
+		fields := strings.Fields(string(stat))
+		if len(fields) >= 3 && fields[2] == "Z" {
+			return
+		}
+		lastStat = stat
+		if time.Now().After(stopDeadline) {
+			t.Fatalf("child process still running after stop: stat=%q", lastStat)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
