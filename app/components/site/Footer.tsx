@@ -27,7 +27,6 @@ export default function Footer() {
       <div className="mx-auto w-full max-w-6xl overflow-hidden rounded-[2rem] border border-line-dark bg-night-2">
         {/* Top CTA Card */}
         <div className="relative overflow-hidden border-b border-line-dark bg-night-3 px-6 py-16 text-center sm:px-10 sm:py-20">
-          {/* Subtle solid-color geometric wave pattern */}
           <svg
             aria-hidden="true"
             viewBox="0 0 1200 240"
@@ -81,7 +80,7 @@ export default function Footer() {
         </div>
 
         {/* Middle Brand & Navigation Row */}
-        <div className="grid gap-10 px-6 py-12 sm:px-10 md:grid-cols-[1.2fr_1fr_auto] md:items-start">
+        <div className="grid gap-10 px-6 py-12 sm:px-10 md:grid-cols-[1.2fr_1fr] md:items-start">
           <div>
             <a
               href="#top"
@@ -103,9 +102,12 @@ export default function Footer() {
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-night-muted">
               Pull requests for running machines.
             </p>
+            <p className="mt-6 font-mono text-xs text-night-muted">
+              © 2027 Eden · Built with Virtax
+            </p>
           </div>
 
-          <nav aria-label="Footer" className="grid grid-cols-2 gap-8">
+          <nav aria-label="Footer" className="grid grid-cols-2 gap-8 md:justify-self-end md:min-w-[260px]">
             {COLUMNS.map((col) => (
               <div key={col.title} className="flex flex-col gap-2.5">
                 <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-night-muted">
@@ -125,61 +127,101 @@ export default function Footer() {
               </div>
             ))}
           </nav>
-
-          <div className="flex flex-col gap-1.5 text-sm text-night-muted md:items-end">
-            <span>© 2027 Eden</span>
-          </div>
         </div>
 
-        {/* Bottom Giant Geometric Shape-Masked Wordmark Art (React Bits style) */}
+        {/* Bottom Inverted Geometric Shape-Grid Wordmark Art (matches React Bits footer) */}
         <div
           aria-hidden="true"
-          className="relative h-32 w-full overflow-hidden border-t border-line-dark bg-night sm:h-40 md:h-48"
+          className="relative h-36 w-full overflow-hidden bg-night sm:h-44 md:h-52"
         >
           <svg
-            viewBox="0 0 1200 260"
+            viewBox="0 0 1200 220"
             preserveAspectRatio="xMidYMax slice"
             className="h-full w-full"
           >
             <defs>
+              {/* Outer dense geometric shape pattern */}
               <pattern
-                id="eden-footer-shapes"
-                width="32"
-                height="32"
+                id="eden-grid-outer"
+                width="16"
+                height="16"
                 patternUnits="userSpaceOnUse"
               >
-                <circle cx="5" cy="5" r="2.8" fill="#31c776" />
-                <rect x="13" y="2" width="5" height="5" fill="#1f6b4a" />
-                <path d="M25 2l3.2 5.4h-6.4z" fill="#8cf0b0" />
-                <path d="M5 13l3.2 5.4H1.8z" fill="#d9a441" />
-                <circle cx="15.5" cy="15.5" r="2.8" fill="#8cf0b0" />
-                <rect x="23" y="13" width="5" height="5" fill="#31c776" />
-                <rect x="2.5" y="23" width="5" height="5" fill="#1f6b4a" />
-                <path d="M15.5 23l3.2 5.4h-6.4z" fill="#31c776" />
-                <circle cx="25.5" cy="25.5" r="2.8" fill="#d9a441" />
+                <circle cx="4" cy="4" r="2.1" fill="#31c776" />
+                <rect x="10" y="2" width="4" height="4" fill="#8cf0b0" />
+                <path d="M4 10l2.2 3.8H1.8z" fill="#1f6b4a" />
+                <circle cx="12" cy="12" r="2.1" fill="#d9a441" />
               </pattern>
-              <mask id="eden-footer-mask">
-                <rect width="1200" height="260" fill="black" />
+
+              {/* Subtle dimmer inner shape pattern inside the letterforms */}
+              <pattern
+                id="eden-grid-inner"
+                width="16"
+                height="16"
+                patternUnits="userSpaceOnUse"
+              >
+                <circle cx="4" cy="4" r="1.4" fill="#155238" />
+                <rect x="10.5" y="2.5" width="3" height="3" fill="#155238" />
+                <path d="M4 10.5l1.8 3H2.2z" fill="#155238" />
+                <circle cx="12" cy="12" r="1.4" fill="#155238" />
+              </pattern>
+
+              {/* Vertical fade so the grid emerges softly from the bottom up */}
+              <linearGradient id="eden-art-fade" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stopColor="black" stopOpacity="0.15" />
+                <stop offset="0.45" stopColor="white" stopOpacity="0.55" />
+                <stop offset="1" stopColor="white" stopOpacity="1" />
+              </linearGradient>
+
+              {/* Inverted mask: white outer field, black cut-out wordmark */}
+              <mask id="eden-wordmark-cutout">
+                <rect width="1200" height="220" fill="url(#eden-art-fade)" />
                 <text
                   x="600"
-                  y="246"
+                  y="206"
+                  textAnchor="middle"
+                  fill="black"
+                  fontFamily="var(--font-eleko), system-ui, sans-serif"
+                  fontWeight="700"
+                  fontSize="290"
+                  letterSpacing="-8"
+                >
+                  Eden
+                </text>
+              </mask>
+
+              {/* Normal mask for the subtle inner dimmer texture */}
+              <mask id="eden-wordmark-inner">
+                <rect width="1200" height="220" fill="black" />
+                <text
+                  x="600"
+                  y="206"
                   textAnchor="middle"
                   fill="white"
                   fontFamily="var(--font-eleko), system-ui, sans-serif"
                   fontWeight="700"
-                  fontSize="310"
-                  letterSpacing="-6"
+                  fontSize="290"
+                  letterSpacing="-8"
                 >
                   Eden
                 </text>
               </mask>
             </defs>
-            <rect width="1200" height="260" fill="#0b2317" mask="url(#eden-footer-mask)" />
+
+            {/* Outer dense geometric shape field with giant cropped Eden cut out */}
             <rect
               width="1200"
-              height="260"
-              fill="url(#eden-footer-shapes)"
-              mask="url(#eden-footer-mask)"
+              height="220"
+              fill="url(#eden-grid-outer)"
+              mask="url(#eden-wordmark-cutout)"
+            />
+
+            {/* Subtle dimmer texture inside the Eden letterforms */}
+            <rect
+              width="1200"
+              height="220"
+              fill="url(#eden-grid-inner)"
+              mask="url(#eden-wordmark-inner)"
             />
           </svg>
         </div>

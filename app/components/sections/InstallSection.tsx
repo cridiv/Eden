@@ -21,6 +21,9 @@ export default function InstallSection() {
             <h2 className="font-heading text-[clamp(2.8rem,5vw,4.25rem)] font-medium leading-[1.02] tracking-[-0.02em] text-ink">
               Plant your first <span className="text-forest">checkpoint.</span>
             </h2>
+            <p className="mt-5 font-mono text-xs text-forest">
+              Built with Virtax
+            </p>
 
             <div className="mt-8 flex w-full max-w-xl flex-col gap-3 rounded-3xl border border-line-light bg-surface p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
               <div className="min-w-0 font-mono text-[12px] leading-relaxed text-ink">

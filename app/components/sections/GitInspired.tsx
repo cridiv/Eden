@@ -40,12 +40,22 @@ export default function GitInspired() {
                 role="img"
                 aria-label="The eden CLI talks to the Virtax control API, which forks machines and runs virtax-sessiond in each fork. Each fork talks to a host-side history service."
               >
-                <g fill="none" strokeLinecap="round" strokeWidth="2">
-                  <path d="M148 56 H192" stroke="#31C776" />
-                  <path d="M322 48 C 348 48 348 38 372 38" stroke="#31C776" />
-                  <path d="M322 66 C 348 66 348 148 372 148" stroke="#31C776" />
-                  <path d="M418 76 C 418 122 340 132 340 256" stroke="#8CF0B0" />
-                  <path d="M470 186 V256" stroke="#8CF0B0" />
+                {/* Base muted connections */}
+                <g fill="none" strokeLinecap="round" strokeWidth="2" stroke="#1C3A2A">
+                  <path d="M148 56 H192" />
+                  <path d="M322 48 C 348 48 348 38 372 38" />
+                  <path d="M322 66 C 348 66 348 148 372 148" />
+                  <path d="M418 76 C 418 122 340 132 340 256" />
+                  <path d="M470 186 V256" />
+                </g>
+
+                {/* Animated looping connections */}
+                <g fill="none" strokeLinecap="round" strokeWidth="2.4">
+                  <path className="arch-flow-1" pathLength={1} d="M148 56 H192" stroke="#31C776" />
+                  <path className="arch-flow-2" pathLength={1} d="M322 48 C 348 48 348 38 372 38" stroke="#31C776" />
+                  <path className="arch-flow-2" pathLength={1} d="M322 66 C 348 66 348 148 372 148" stroke="#D9A441" style={{ animationDelay: "0.15s" }} />
+                  <path className="arch-flow-3" pathLength={1} d="M418 76 C 418 122 340 132 340 256" stroke="#8CF0B0" />
+                  <path className="arch-flow-3" pathLength={1} d="M470 186 V256" stroke="#D9A441" style={{ animationDelay: "0.15s" }} />
                 </g>
 
                 <g fontFamily="var(--font-geist-mono), monospace">

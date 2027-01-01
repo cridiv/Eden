@@ -167,6 +167,95 @@ body {
   64% { transform: scale(1); }
 }
 
+/* ---------- Field Guide bento loops ---------- */
+
+.fg-fork-top {
+  animation: fg-fork-up 3.6s ease-in-out infinite;
+}
+.fg-fork-bottom {
+  animation: fg-fork-down 3.6s ease-in-out infinite;
+}
+@keyframes fg-fork-up {
+  0%, 15%, 100% { transform: translateY(0); }
+  45%, 75% { transform: translateY(-14px); }
+}
+@keyframes fg-fork-down {
+  0%, 15%, 100% { transform: translateY(0); }
+  45%, 75% { transform: translateY(14px); }
+}
+
+.fg-seal {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fg-seal-pop 3.4s ease-in-out infinite;
+}
+@keyframes fg-seal-pop {
+  0%, 20%, 100% { transform: scale(0.85); fill: #d9a441; }
+  45%, 80% { transform: scale(1.08); fill: #1f6b4a; }
+}
+
+.fg-seal-check {
+  animation: fg-check-show 3.4s ease-in-out infinite;
+}
+@keyframes fg-check-show {
+  0%, 30%, 95%, 100% { opacity: 0; }
+  45%, 80% { opacity: 1; }
+}
+
+.fg-merge-flow {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: fg-merge-line 3.2s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+@keyframes fg-merge-line {
+  0% { stroke-dashoffset: 1; opacity: 0.35; }
+  38%, 78% { stroke-dashoffset: 0; opacity: 1; }
+  94%, 100% { stroke-dashoffset: -1; opacity: 0.35; }
+}
+
+.fg-conflict-knot {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: fg-knot-pulse 3.2s ease-in-out infinite;
+}
+@keyframes fg-knot-pulse {
+  0%, 40%, 100% { transform: scale(1); fill: #b8563a; }
+  55%, 78% { transform: scale(0.76); fill: #1f6b4a; }
+}
+
+/* ---------- Architecture diagram loops ---------- */
+
+.arch-flow-1 {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: arch-step 4.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+.arch-flow-2 {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: arch-step-2 4.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+.arch-flow-3 {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: arch-step-3 4.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+@keyframes arch-step {
+  0% { stroke-dashoffset: 1; opacity: 0.25; }
+  20%, 82% { stroke-dashoffset: 0; opacity: 1; }
+  96%, 100% { stroke-dashoffset: -1; opacity: 0.25; }
+}
+@keyframes arch-step-2 {
+  0%, 16% { stroke-dashoffset: 1; opacity: 0.25; }
+  40%, 82% { stroke-dashoffset: 0; opacity: 1; }
+  96%, 100% { stroke-dashoffset: -1; opacity: 0.25; }
+}
+@keyframes arch-step-3 {
+  0%, 34% { stroke-dashoffset: 1; opacity: 0.25; }
+  62%, 82% { stroke-dashoffset: 0; opacity: 1; }
+  96%, 100% { stroke-dashoffset: -1; opacity: 0.25; }
+}
+
 /* ---------- Scroll-driven section reveals ---------- */
 
 @supports (animation-timeline: view()) {
@@ -199,6 +288,15 @@ body {
   .graph-loop-1,
   .graph-loop-2,
   .graph-node-merge,
+  .fg-fork-top,
+  .fg-fork-bottom,
+  .fg-seal,
+  .fg-seal-check,
+  .fg-merge-flow,
+  .fg-conflict-knot,
+  .arch-flow-1,
+  .arch-flow-2,
+  .arch-flow-3,
   .reveal {
     animation: none !important;
     stroke-dashoffset: 0 !important;
