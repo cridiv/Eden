@@ -1,0 +1,133 @@
+# Eden Live Demo Transcript — Virtax 0.1.22
+# Recorded: 2026-12-31 16:23:03 UTC
+
+=== STEP 1.1: eden checkpoint web -m "base" ===
+checkpoint cp_666848e805308dc9
+commit     c_9a2f05c99fc72c8d
+point      pnt_6426ea3d230bbc04afc9
+
+=== STEP 1.1b: eden status web ===
+On machine mch_87e169fe726564f58aea
+Parent checkpoint: (none)
+Last checkpoint: cp_666848e805308dc9
+
+nothing to commit, working tree clean
+
+=== STEP 1.2: fork base -> agent-a & agent-b ===
+forked mch_8a8ad6ffd9942520f333
+forked mch_c5e334738c3bce99944f
+ID                        NAME     KIND  PHASE    CPUS  MEMORY  WORKER
+mch_87e169fe726564f58aea  web      oci   running  2     2 GiB   worker-0
+mch_8a8ad6ffd9942520f333  agent-a  oci   running  2     2 GiB   worker-0
+mch_c5e334738c3bce99944f  agent-b  oci   running  2     2 GiB   worker-0
+
+=== STEP 1.3: agent-a edits (004_retry.sql + checkout.js) ===
+checkpoint cp_deca96b0ad1b519b
+commit     c_67970c64df99a5c1
+point      pnt_f82d646e6f32ba65f7b3
+
+=== STEP 1.4: agent-b edits (checkout.js + eden.yaml worker + order #10 bob) ===
+INSERT 0 1
+checkpoint cp_49ecd240f13f1648
+commit     c_0be55e8fddf23be4
+point      pnt_2bf75978ab1d25a177d5
+
+=== STEP 1.5: eden diff & dry-run merge plan ===
+base checkpoint cp_666848e805308dc9
+only agent-a:
+	migration: migrations/004_retry.sql
+only agent-b:
+	modified: eden.yaml
+	service: worker (added)
+conflicts: none
+---
+base checkpoint cp_666848e805308dc9
+actions: 5
+	write_file  eden.yaml
+	write_file  src/checkout.js
+	run_migration  migrations/004_retry.sql
+	apply_row  orders
+	add_service  worker
+conflicts: none
+migrations in order:
+	migrations/004_retry.sql
+services to restart:
+	worker
+
+=== STEP 1.6: eden merge agent-a agent-b --into main ===
+base checkpoint cp_666848e805308dc9
+actions: 5
+	write_file  eden.yaml
+	write_file  src/checkout.js
+	run_migration  migrations/004_retry.sql
+	apply_row  orders
+	add_service  worker
+conflicts: none
+migrations in order:
+	migrations/004_retry.sql
+services to restart:
+	worker
+forked main as mch_0cc8bd82e129afe55cdf
+checkpoint cp_7d5648599d8e1443
+commit     c_30851d58319ad95b
+point      pnt_bed59a1a5943e4cfd445
+merged agent-a and agent-b into main (mch_0cc8bd82e129afe55cdf)
+
+=== STEP 1.7: proof inside main ===
+ID                        NAME     KIND  PHASE    CPUS  MEMORY  WORKER
+mch_87e169fe726564f58aea  web      oci   running  2     2 GiB   worker-0
+mch_8a8ad6ffd9942520f333  agent-a  oci   running  2     2 GiB   worker-0
+mch_c5e334738c3bce99944f  agent-b  oci   running  2     2 GiB   worker-0
+mch_0cc8bd82e129afe55cdf  main     oci   running  2     2 GiB   worker-0
+ id | customer | total_cents |  status  | retry_count 
+----+----------+-------------+----------+-------------
+  1 | alice    |        4200 | notified |           0
+ 10 | bob      |        2500 | notified |           0
+(2 rows)
+
+{ total: 12.5, currency: 'USD', retries: 2 } USD 12.50
+--- WORKER LOG ---
+
+> eden-demo-app@1.0.0 worker
+> node src/worker.js
+
+[worker] notified order 1 for alice
+[worker] notified order 10 for bob
+---
+c_30851d58319ad95b  passed  merge agent-a and agent-b into main  point=pnt_bed59a1a5943e4cfd445
+
+=== STEP 2.1: live row conflict (conf-a paid vs conf-b cancelled) ===
+forked mch_3ef72c3a5f5e989135b3
+forked mch_99431c66647764e5998e
+UPDATE 1
+UPDATE 1
+checkpoint cp_55da5380da9a0341
+commit     c_b3a69ab82daee97a
+point      pnt_49abcaab6cbe5af6a925
+checkpoint cp_ca6f6aecacb049ef
+commit     c_0ca56be00770d88c
+point      pnt_8ea2e4a8eee0d9fea7a6
+
+=== STEP 2.2: eden merge conf-a conf-b --into conf-merged --dry-run ===
+base checkpoint cp_666848e805308dc9
+actions: 0
+conflicts:
+	conflict:row_update:orders:{"id":1}  row_update  orders:{"id":1}
+
+=== STEP 2.3: eden merge conf-a conf-b --into conf-merged --resolve ===
+base checkpoint cp_666848e805308dc9
+actions: 1
+	apply_row  orders
+conflicts: none
+forked conf-merged as mch_6d7bb296d3a03f7cbe96
+checkpoint cp_7ecf76c684c2682a
+commit     c_659240e93b9dccbf
+point      pnt_f7bea9baace52afe87ef
+merged conf-a and conf-b into conf-merged (mch_6d7bb296d3a03f7cbe96)
+ id | customer | total_cents | status 
+----+----------+-------------+--------
+  1 | alice    |        4200 | paid
+(1 row)
+
+
+=== DONE ===

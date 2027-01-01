@@ -17,7 +17,7 @@ Fork a running [Virtax](https://virtax.dev/) virtual machine in milliseconds, le
 [![Agent Skill](https://img.shields.io/badge/AI%20Agents-SKILL.md%20Included-D4A653?style=flat-square&labelColor=173F2F)](skills/eden/SKILL.md)
 [![Go Report / Release](https://img.shields.io/github/actions/workflow/status/cridiv/Eden/release.yml?label=Release&color=173F2F&style=flat-square)](.github/workflows/release.yml)
 
-[Website](https://eden.boxd.sh) · [Demo Video](#demo-video) · [Why Eden](#why-eden) · [Quickstart](#quickstart) · [AI Agent Skill](#use-eden-with-ai-coding-agents) · [Live Proof](#verified-live-on-virtax-0122) · [Benchmarks](#measured-performance) · [Architecture](#architecture) · [Deploy](#deploy-on-virtax-0122)
+[Website](https://eden.boxd.sh) · [Demo Video](#demo-video) · [Why Eden](#why-eden) · [Quickstart](#quickstart) · [Live Proof](#verified-live-on-virtax-0122) · [Check It Yourself](#check-it-yourself-30-seconds-no-kvm-needed) · [Architecture](#architecture) · [Deploy](#deploy-on-virtax-0122)
 
 </div>
 
@@ -120,7 +120,7 @@ Once installed, prompt your agent naturally:
 
 ## Verified Live on Virtax 0.1.22
 
-Every command and output below comes directly from our live 4-VM Virtax 0.1.22 run with **zero `--ignore-untracked` flags** and **zero faked output**.
+Every command and output below comes directly from our live 4-VM Virtax 0.1.22 run (raw transcript: [`results/demo-transcript.txt`](results/demo-transcript.txt)) with **zero `--ignore-untracked` flags** and **zero faked output**.
 
 ### The workflow
 
@@ -221,6 +221,38 @@ Measured across real TCP sockets, SQLite WAL storage, `git merge-file`, Postgres
 | Reject spoofed caller via Virtax `WhoIs` (`403 IDENTITY_MISMATCH`) | **3.33 ms** _(local)_ · **9.29 ms** _(cross-VM)_   | Zero-trust identity enforced on every `/v1/` request  |
 | Single-tx migration + merged row apply (`ApplyDBMergePostgres`)    | **7.89 ms** _(Docker)_ · **13.88 ms** _(cloud VM)_ | Full atomic rollback on constraint errors (`9.88 ms`) |
 | `eden-history` (`historyd`) resident memory                        | **~16 MB RAM**                                     | Single static Go binary + embedded SQLite             |
+
+---
+
+## Check It Yourself (30 seconds, no KVM needed)
+
+You can verify Eden's merge engine, zero-trust identity checks, Postgres logical decoding, and atomic rollback locally on any macOS or Linux machine—no KVM server required:
+
+### 1. Run the full Go test suite with the race detector (~10 seconds)
+
+```bash
+go test -race ./...
+```
+
+Covers the SQLite WAL ledger, SHA-256 blob tamper checks, Virtax `Hosted.WhoIs` gRPC spoofing rejection (`403 IDENTITY_MISMATCH`), `git merge-file` three-way merging, all 7 conflict kinds with partial/custom resolution, 10-VM concurrent write stress testing (`tests/history/e2e_matrix_test.go`), Postgres `test_decoding` WAL parsing (`tests/pgcapture/`), atomic DB rollback, `virtax-sessiond` lifecycle hooks, and CLI flows.
+
+### 2. Run the live 4-Postgres Docker integration lab (~25 seconds, Docker only)
+
+```bash
+./tests/docker/run.sh
+```
+
+Spins up real `historyd` + four real **Postgres 16 (`wal_level=logical`)** containers on an isolated Docker network and verifies all 6 live end-to-end scenarios with real per-operation millisecond timings:
+1. Real TCP source-IP `whoIs` spoofing (`403`) & unmapped IP (`401`) rejection
+2. Live Postgres logical decoding capture + `ResetForFork` replication-slot isolation
+3. `historyd` container restart durability
+4. Automatic `git merge-file` + single-transaction DDL migration & row merge (`ApplyDBMergePostgres`)
+5. Live Postgres `row_update` & `row_pk_collision` conflict detection and `--resolve`
+6. Atomic DDL + DML rollback on Postgres `NOT NULL` constraint violation
+
+### 3. Inspect raw Virtax 0.1.22 proof output
+
+- Unedited 4-VM live Virtax 0.1.22 cluster transcript: [`results/demo-transcript.txt`](results/demo-transcript.txt)
 
 ---
 
@@ -391,11 +423,19 @@ One Go 1.26 module at the repository root (`module github.com/cridiv/Eden`):
 
 ```text
 Eden/
+├── LICENSE                                 # MIT License
 ├── go.mod                                  # module github.com/cridiv/Eden (Go 1.26)
 ├── install.sh                              # One-line binary installer (GitHub Releases + SHA-256)
 ├── .github/workflows/release.yml           # Tag-triggered CLI release & ghcr.io image publisher
 ├── skills/eden/SKILL.md                    # Portable AI Agent Skill for Claude Code, Codex, Cursor, etc.
-├── app/assets/                             # Official Eden SVG & PNG logos (dark + light variants)
+├── results/demo-transcript.txt             # Raw unedited 4-VM Virtax 0.1.22 demo transcript
+├── tests/                                  # Full test suites & reproducible integration labs
+│   ├── shared/                             # Contract, manifest & fixture tests
+│   ├── history/                            # Storage, whoIs, lineage, 7-conflict e2e matrix, db_merge tests
+│   ├── pgcapture/                          # Postgres logical decoding & slot-isolation tests
+│   ├── docker/                             # 4-Postgres 16 live integration lab (./tests/docker/run.sh)
+│   └── boxd/                               # Multi-VM cloud benchmark probe
+├── app/                                    # Website (eden.boxd.sh) & official Eden brand assets
 ├── shared/                                 # Shared contracts between history & platform
 │   ├── types.go                            # Commit, Checkpoint, ChangeSet, MergePlan, Conflict
 │   ├── rpc.go                              # History HTTP + sessiond call contracts & error codes

@@ -1,0 +1,8 @@
+FROM alpine:3.20
+
+RUN apk add --no-cache git ca-certificates
+
+COPY bin/historyd /usr/local/bin/historyd
+
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/historyd"]

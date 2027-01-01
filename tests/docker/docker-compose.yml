@@ -1,0 +1,90 @@
+services:
+  historyd:
+    build:
+      context: .
+      dockerfile: Dockerfile.historyd
+    environment:
+      EDEN_LISTEN_ADDR: ":8080"
+      EDEN_DATA_DIR: "/data"
+      EDEN_STATIC_WHOIS: "172.28.0.11=vm-base,172.28.0.12=vm-fork-a,172.28.0.13=vm-fork-b,172.28.0.14=vm-merged"
+    volumes:
+      - history-data:/data
+    ports:
+      - "127.0.0.1:18080:8080"
+    networks:
+      eden-net:
+        ipv4_address: 172.28.0.10
+
+  pg-base:
+    image: postgres:16-alpine
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_replication_slots=10", "-c", "max_wal_senders=10"]
+    environment:
+      POSTGRES_USER: eden
+      POSTGRES_PASSWORD: edenpassword
+      POSTGRES_DB: app
+      EDEN_HISTORY_URL: "http://172.28.0.10:8080"
+      DATABASE_URL: "postgres://eden:edenpassword@127.0.0.1:5432/app?sslmode=disable"
+    volumes:
+      - ./init-base.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./bin/probe:/usr/local/bin/eden-probe:ro
+    networks:
+      eden-net:
+        ipv4_address: 172.28.0.11
+
+  pg-fork-a:
+    image: postgres:16-alpine
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_replication_slots=10", "-c", "max_wal_senders=10"]
+    environment:
+      POSTGRES_USER: eden
+      POSTGRES_PASSWORD: edenpassword
+      POSTGRES_DB: app
+      EDEN_HISTORY_URL: "http://172.28.0.10:8080"
+      DATABASE_URL: "postgres://eden:edenpassword@127.0.0.1:5432/app?sslmode=disable"
+    volumes:
+      - ./init-base.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./bin/probe:/usr/local/bin/eden-probe:ro
+    networks:
+      eden-net:
+        ipv4_address: 172.28.0.12
+
+  pg-fork-b:
+    image: postgres:16-alpine
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_replication_slots=10", "-c", "max_wal_senders=10"]
+    environment:
+      POSTGRES_USER: eden
+      POSTGRES_PASSWORD: edenpassword
+      POSTGRES_DB: app
+      EDEN_HISTORY_URL: "http://172.28.0.10:8080"
+      DATABASE_URL: "postgres://eden:edenpassword@127.0.0.1:5432/app?sslmode=disable"
+    volumes:
+      - ./init-base.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./bin/probe:/usr/local/bin/eden-probe:ro
+    networks:
+      eden-net:
+        ipv4_address: 172.28.0.13
+
+  pg-merged:
+    image: postgres:16-alpine
+    command: ["postgres", "-c", "wal_level=logical", "-c", "max_replication_slots=10", "-c", "max_wal_senders=10"]
+    environment:
+      POSTGRES_USER: eden
+      POSTGRES_PASSWORD: edenpassword
+      POSTGRES_DB: app
+      EDEN_HISTORY_URL: "http://172.28.0.10:8080"
+      DATABASE_URL: "postgres://eden:edenpassword@127.0.0.1:5432/app?sslmode=disable"
+    volumes:
+      - ./init-base.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+      - ./bin/probe:/usr/local/bin/eden-probe:ro
+    networks:
+      eden-net:
+        ipv4_address: 172.28.0.14
+
+volumes:
+  history-data:
+
+networks:
+  eden-net:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/24

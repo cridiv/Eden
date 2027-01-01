@@ -38,7 +38,7 @@ jobs:
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
 
       - name: Run unit tests
-        run: go test ./shared/... ./history/... ./platform/...
+        run: go test -race ./shared/... ./history/... ./platform/... ./tests/shared/... ./tests/history/... ./tests/pgcapture/...
 
       - name: Build CLI binaries
         env:

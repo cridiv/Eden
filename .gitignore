@@ -3,5 +3,8 @@ AGENTS.md
 platform/bin/
 platform/.virtax/
 stuff.txt
-tests/
+tests/motion/
+tests/virtax-cluster/
+tests/docker/bin/
+tests/boxd/bin/
 platform/BUILD_PLAN.md
