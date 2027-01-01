@@ -1,21 +1,25 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/eden-hex-merge-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/eden-hex-merge-light.svg">
-  <img alt="Eden logo" src="docs/assets/eden-hex-merge-light.svg" width="96">
-</picture>
-
-# Eden
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="app/public/brand/eden-hex-merge-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="app/public/brand/eden-hex-merge-light.svg">
+    <img alt="Eden logo" src="app/public/brand/eden-hex-merge-light.svg" width="44" align="absmiddle">
+  </picture>
+  &nbsp;Eden
+</h1>
 
 ### **Git for Virtual Machines.**
 
 Fork a running [Virtax](https://virtax.dev/) virtual machine in milliseconds, let engineers or AI coding agents change code, packages, Postgres schemas, live database rows, and background services in parallel—then diff, resolve conflicts, and merge everything into a fresh verified VM with **zero application code changes**.
 
-[![Go 1.26](https://img.shields.io/badge/Go-1.26-173F2F?style=flat-square&logo=go&logoColor=F5F1E6)](go.mod)
+[![Eden Version](https://img.shields.io/github/v/release/cridiv/Eden?include_prereleases&label=Eden&color=173F2F&style=flat-square)](https://github.com/cridiv/Eden/releases)
+[![Go 1.26.0](https://img.shields.io/badge/Go-1.26.0-173F2F?style=flat-square&logo=go&logoColor=F5F1E6)](go.mod)
 [![Virtax 0.1.22](https://img.shields.io/badge/Virtax-0.1.22-82966A?style=flat-square)](https://virtax.dev/)
+[![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux-173F2F?style=flat-square)](#quickstart)
 [![Verified Live](https://img.shields.io/badge/Verified-4%20Live%20VMs-173F2F?style=flat-square)](#verified-live-on-virtax-0122)
 [![Agent Skill](https://img.shields.io/badge/AI%20Agents-SKILL.md%20Included-D4A653?style=flat-square&labelColor=173F2F)](skills/eden/SKILL.md)
+[![Go Report / Release](https://img.shields.io/github/actions/workflow/status/cridiv/Eden/release.yml?label=Release&color=173F2F&style=flat-square)](.github/workflows/release.yml)
 
 [Why Eden](#why-eden) · [Quickstart](#quickstart) · [AI Agent Skill](#use-eden-with-ai-coding-agents) · [Live Proof](#verified-live-on-virtax-0122) · [Benchmarks](#measured-performance) · [Architecture](#architecture) · [Deploy](#deploy-on-virtax-0122)
 
