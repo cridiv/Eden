@@ -1,3 +1,4 @@
+import ActionButton from "@/components/ui/ActionButton";
 import CopyButton from "@/components/ui/CopyButton";
 import { CheckIcon } from "@/components/site/icons";
 
@@ -36,11 +37,11 @@ export default function InstallSection() {
             </div>
 
             <div className="mt-6 flex flex-wrap gap-3">
-              <a
+              <ActionButton
                 href="https://github.com/cridiv/Eden"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2 text-[13.5px] font-medium text-paper transition-colors hover:bg-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
+                variant="action"
               >
                 GitHub
                 <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden="true">
@@ -52,7 +53,7 @@ export default function InstallSection() {
                     strokeLinejoin="round"
                   />
                 </svg>
-              </a>
+              </ActionButton>
             </div>
           </div>
 

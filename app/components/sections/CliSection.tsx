@@ -1,3 +1,4 @@
+import ActionButton from "@/components/ui/ActionButton";
 import CopyButton from "@/components/ui/CopyButton";
 
 const COMMANDS = [
@@ -23,21 +24,20 @@ export default function CliSection() {
             <p className="mt-6 max-w-md text-[1.06rem] leading-relaxed text-night-muted">
               Git-style flags with the machine as a positional argument.
             </p>
-            <a
-              href="#install"
-              className="mt-8 inline-flex items-center gap-2 rounded-full bg-paper px-5 py-2 text-[13.5px] font-medium text-night transition-colors hover:bg-leaf-glow focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-leaf-bright"
-            >
-              Get started
-              <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden="true">
-                <path
-                  d="M8 3v10M4 9l4 4 4-4"
-                  stroke="currentColor"
-                  strokeWidth="1.5"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </a>
+            <div className="mt-8">
+              <ActionButton href="#install" variant="action">
+                Get started
+                <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden="true">
+                  <path
+                    d="M8 3v10M4 9l4 4 4-4"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </ActionButton>
+            </div>
           </div>
 
           <div className="reveal">

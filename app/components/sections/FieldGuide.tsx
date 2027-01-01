@@ -1,23 +1,28 @@
-import { BranchIcon, FruitIcon, KnotIcon, RingsIcon } from "@/components/site/icons";
+import {
+  CommitVisual,
+  ConflictVisual,
+  ForkVisual,
+  MergeVisual,
+} from "@/components/ui/BentoVisuals";
 
 const CARDS = [
   {
-    icon: BranchIcon,
+    Visual: ForkVisual,
     title: "Fork",
     body: "Forking a point gives each worker a live machine and its own session identity.",
   },
   {
-    icon: FruitIcon,
+    Visual: CommitVisual,
     title: "Checkpoint & commit",
     body: "The before-capture hook seals the pending commit alongside the Virtax point.",
   },
   {
-    icon: RingsIcon,
+    Visual: MergeVisual,
     title: "Merge",
     body: "A new fork of the shared base receives the merged files, migrations, rows, packages and services.",
   },
   {
-    icon: KnotIcon,
+    Visual: ConflictVisual,
     title: "Conflict",
     body: "Eden reports the knot instead of guessing. Resolve it before the merge proceeds.",
   },
@@ -40,15 +45,15 @@ export default function FieldGuide() {
           {CARDS.map((card) => (
             <article
               key={card.title}
-              className="reveal flex flex-col rounded-3xl border border-line-light bg-surface p-7 transition-colors hover:border-forest"
+              className="reveal flex flex-col rounded-3xl border border-line-light bg-surface p-5 transition-colors hover:border-forest"
             >
-              <span className="flex size-11 items-center justify-center rounded-full bg-forest text-paper">
-                <card.icon className="size-5" />
-              </span>
-              <h3 className="mt-6 text-[1.15rem] font-semibold leading-snug text-ink">
+              <card.Visual />
+              <h3 className="mt-5 px-1 text-[1.12rem] font-semibold leading-snug text-ink">
                 {card.title}
               </h3>
-              <p className="mt-2 text-[15px] leading-relaxed text-ink-muted">{card.body}</p>
+              <p className="mt-2 px-1 pb-1 text-[14.5px] leading-relaxed text-ink-muted">
+                {card.body}
+              </p>
             </article>
           ))}
         </div>

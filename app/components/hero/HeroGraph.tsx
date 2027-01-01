@@ -1,10 +1,35 @@
-const ROWS: Array<[string, string]> = [
-  ["files", "src/checkout.js"],
-  ["database", "004_retry.sql"],
-  ["rows", "1 applied"],
-  ["packages", "1 added"],
-  ["tests", "passed"],
-];
+"use client";
+
+import { useState } from "react";
+
+type NodeId = "base" | "agent-a" | "agent-b" | "main";
+
+const NODE_DETAILS: Record<NodeId, Array<[string, string]>> = {
+  base: [
+    ["commit", "cp_base · sealed"],
+    ["files", "src/checkout.js"],
+    ["database", "003_orders.sql"],
+    ["services", "web:3000 · db:5432"],
+  ],
+  "agent-a": [
+    ["files", "src/checkout.js"],
+    ["packages", "retry-queue@1.2"],
+    ["services", "worker added"],
+    ["tests", "4 passed"],
+  ],
+  "agent-b": [
+    ["database", "004_retry.sql"],
+    ["rows", "1 updated"],
+    ["packages", "pg-pool@3.1"],
+    ["tests", "3 passed"],
+  ],
+  main: [
+    ["files", "src/checkout.js"],
+    ["database", "004_retry.sql"],
+    ["rows", "1 applied"],
+    ["tests", "passed"],
+  ],
+};
 
 function Check() {
   return (
@@ -21,17 +46,33 @@ function Check() {
 }
 
 export default function HeroGraph() {
+  const [active, setActive] = useState<NodeId>("main");
+  const rows = NODE_DETAILS[active];
+
   return (
     <div className="w-full max-w-[540px] overflow-hidden rounded-3xl border border-line-dark bg-night-2">
-      <div className="flex items-center gap-3 border-b border-line-dark px-5 py-3.5">
+      <div className="flex items-center justify-between gap-3 border-b border-line-dark px-5 py-3">
         <div className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
           <span className="h-2.5 w-2.5 rounded-full bg-night-3" />
           <span className="h-2.5 w-2.5 rounded-full bg-night-3" />
           <span className="h-2.5 w-2.5 rounded-full bg-leaf-bright" />
         </div>
-        <code className="min-w-0 truncate font-mono text-[11.5px] text-night-muted">
-          eden merge agent-a agent-b --into main
-        </code>
+        <div className="flex items-center gap-1">
+          {(["base", "agent-a", "agent-b", "main"] as NodeId[]).map((id) => (
+            <button
+              key={id}
+              type="button"
+              onClick={() => setActive(id)}
+              className={`rounded-full px-2.5 py-1 font-mono text-[10.5px] transition-colors press-sink ${
+                active === id
+                  ? "bg-forest text-paper"
+                  : "bg-night text-night-muted hover:text-paper"
+              }`}
+            >
+              {id}
+            </button>
+          ))}
+        </div>
       </div>
 
       <div className="px-4 pt-6 pb-3 sm:px-6">
@@ -39,60 +80,72 @@ export default function HeroGraph() {
           viewBox="0 0 460 220"
           className="w-full"
           role="img"
-          aria-label="Two forks, agent-a and agent-b, branch from a shared base and merge into main."
+          aria-label="Interactive branch graph: click base, agent-a, agent-b, or main to inspect each machine state."
         >
           <g fill="none" strokeWidth="2.5" strokeLinecap="round">
             <path
               className="graph-draw"
               pathLength={1}
               d="M70 110 C 122 110, 132 52, 200 52"
-              stroke="#31C776"
-              style={{ animationDelay: "0.1s" }}
+              stroke={active === "agent-a" || active === "main" ? "#31C776" : "#1C3A2A"}
+              style={{ transition: "stroke 220ms ease" }}
             />
             <path
               className="graph-draw"
               pathLength={1}
               d="M70 110 C 122 110, 132 168, 200 168"
-              stroke="#31C776"
-              style={{ animationDelay: "0.2s" }}
+              stroke={active === "agent-b" || active === "main" ? "#D9A441" : "#1C3A2A"}
+              style={{ transition: "stroke 220ms ease", animationDelay: "0.15s" }}
             />
             <path
               className="graph-draw"
               pathLength={1}
               d="M216 52 C 295 52, 305 110, 384 110"
-              stroke="#8CF0B0"
-              style={{ animationDelay: "0.5s" }}
+              stroke={active === "agent-a" || active === "main" ? "#8CF0B0" : "#1C3A2A"}
+              style={{ transition: "stroke 220ms ease", animationDelay: "0.3s" }}
             />
             <path
               className="graph-draw"
               pathLength={1}
               d="M216 168 C 295 168, 305 110, 384 110"
-              stroke="#D9A441"
-              style={{ animationDelay: "0.6s" }}
+              stroke={active === "agent-b" || active === "main" ? "#D9A441" : "#1C3A2A"}
+              style={{ transition: "stroke 220ms ease", animationDelay: "0.4s" }}
             />
           </g>
 
-          <g>
-            <circle cx="64" cy="110" r="6" fill="#0E2E1D" stroke="#31C776" strokeWidth="2" />
-            <circle cx="208" cy="52" r="6" fill="#31C776" stroke="#8CF0B0" strokeWidth="2" />
-            <circle cx="208" cy="168" r="6" fill="#D9A441" stroke="#F0D9A8" strokeWidth="2" />
-            <circle cx="392" cy="110" r="8" fill="#8CF0B0" stroke="#F7F3E8" strokeWidth="2" />
+          <g className="cursor-pointer">
+            <g onClick={() => setActive("base")}>
+              <circle cx="64" cy="110" r={active === "base" ? 13 : 9} fill="#0E2E1D" stroke="#31C776" strokeWidth="2" style={{ transition: "r 180ms ease" }} />
+              <circle cx="64" cy="110" r="4" fill="#8CF0B0" />
+            </g>
+            <g onClick={() => setActive("agent-a")}>
+              <circle cx="208" cy="52" r={active === "agent-a" ? 13 : 9} fill="#155238" stroke="#8CF0B0" strokeWidth="2" style={{ transition: "r 180ms ease" }} />
+              <circle cx="208" cy="52" r="4" fill="#31C776" />
+            </g>
+            <g onClick={() => setActive("agent-b")}>
+              <circle cx="208" cy="168" r={active === "agent-b" ? 13 : 9} fill="#3B2E12" stroke="#F0D9A8" strokeWidth="2" style={{ transition: "r 180ms ease" }} />
+              <circle cx="208" cy="168" r="4" fill="#D9A441" />
+            </g>
+            <g onClick={() => setActive("main")}>
+              <circle cx="392" cy="110" r={active === "main" ? 15 : 11} fill="#1F6B4A" stroke="#F7F3E8" strokeWidth="2" style={{ transition: "r 180ms ease" }} />
+              <circle cx="392" cy="110" r="5" fill="#8CF0B0" />
+            </g>
           </g>
 
-          <g className="fill-night-muted font-mono" fontSize="11">
-            <text x="64" y="138" textAnchor="middle">base</text>
-            <text x="208" y="34" textAnchor="middle">agent-a</text>
-            <text x="208" y="196" textAnchor="middle">agent-b</text>
-            <text x="392" y="138" textAnchor="middle">main</text>
+          <g className="font-mono" fontSize="11">
+            <text x="64" y="142" textAnchor="middle" fill={active === "base" ? "#F7F3E8" : "#9DB8A8"}>base</text>
+            <text x="208" y="30" textAnchor="middle" fill={active === "agent-a" ? "#F7F3E8" : "#9DB8A8"}>agent-a</text>
+            <text x="208" y="200" textAnchor="middle" fill={active === "agent-b" ? "#F7F3E8" : "#9DB8A8"}>agent-b</text>
+            <text x="392" y="142" textAnchor="middle" fill={active === "main" ? "#F7F3E8" : "#9DB8A8"}>main</text>
           </g>
         </svg>
       </div>
 
       <ul className="grid gap-2.5 border-t border-line-dark px-5 py-4 font-mono text-[12.5px]">
-        {ROWS.map(([label, value]) => (
-          <li key={label} className="flex items-center gap-3">
+        {rows.map(([label, value]) => (
+          <li key={`${active}-${label}`} className="flex items-center gap-3">
             <Check />
-            <span className="w-[74px] shrink-0 text-night-muted">{label}</span>
+            <span className="w-[78px] shrink-0 text-night-muted">{label}</span>
             <span className="truncate text-night-ink">{value}</span>
           </li>
         ))}

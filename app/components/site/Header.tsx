@@ -1,4 +1,5 @@
 import Image from "next/image";
+import ActionButton from "@/components/ui/ActionButton";
 
 const NAV = [
   { href: "#how-it-works", label: "How it works" },
@@ -44,11 +45,11 @@ export default function Header() {
           ))}
         </nav>
 
-        <a
+        <ActionButton
           href="https://github.com/cridiv/Eden"
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-paper px-4 py-1.5 text-[13px] font-medium text-night transition-colors hover:bg-leaf-glow focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-bright"
+          variant="action"
         >
           GitHub
           <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden="true">
@@ -60,7 +61,7 @@ export default function Header() {
               strokeLinejoin="round"
             />
           </svg>
-        </a>
+        </ActionButton>
       </div>
     </header>
   );
