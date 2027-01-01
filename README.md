@@ -3,7 +3,7 @@
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="app/public/brand/eden-hex-merge-dark.svg">
     <source media="(prefers-color-scheme: light)" srcset="app/public/brand/eden-hex-merge-light.svg">
-    <img alt="Eden logo" src="app/public/brand/eden-hex-merge-light.svg" width="50" align="absmiddle">
+    <img alt="Eden logo" src="app/public/brand/eden-hex-merge-light.svg" width="60" align="absmiddle">
   </picture>
   &nbsp;Eden
 </h1>
