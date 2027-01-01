@@ -12,6 +12,7 @@
 
 Fork a running [Virtax](https://virtax.dev/) virtual machine in milliseconds, let engineers or AI coding agents change code, packages, Postgres schemas, live database rows, and background services in parallel—then diff, resolve conflicts, and merge everything into a fresh verified VM with **zero application code changes**.
 
+[![Website](https://img.shields.io/badge/Website-eden.boxd.sh-31C776?style=flat-square&labelColor=173F2F)](https://eden.boxd.sh)
 [![Eden Version](https://img.shields.io/github/v/release/cridiv/Eden?include_prereleases&label=Eden&color=173F2F&style=flat-square)](https://github.com/cridiv/Eden/releases)
 [![Go 1.26.0](https://img.shields.io/badge/Go-1.26.0-173F2F?style=flat-square&logo=go&logoColor=F5F1E6)](go.mod)
 [![Virtax 0.1.22](https://img.shields.io/badge/Virtax-0.1.22-82966A?style=flat-square)](https://virtax.dev/)
@@ -20,7 +21,7 @@ Fork a running [Virtax](https://virtax.dev/) virtual machine in milliseconds, le
 [![Agent Skill](https://img.shields.io/badge/AI%20Agents-SKILL.md%20Included-D4A653?style=flat-square&labelColor=173F2F)](skills/eden/SKILL.md)
 [![Go Report / Release](https://img.shields.io/github/actions/workflow/status/cridiv/Eden/release.yml?label=Release&color=173F2F&style=flat-square)](.github/workflows/release.yml)
 
-[Why Eden](#why-eden) · [Quickstart](#quickstart) · [AI Agent Skill](#use-eden-with-ai-coding-agents) · [Live Proof](#verified-live-on-virtax-0122) · [Benchmarks](#measured-performance) · [Architecture](#architecture) · [Deploy](#deploy-on-virtax-0122)
+[Website](https://eden.boxd.sh) · [Why Eden](#why-eden) · [Quickstart](#quickstart) · [AI Agent Skill](#use-eden-with-ai-coding-agents) · [Live Proof](#verified-live-on-virtax-0122) · [Benchmarks](#measured-performance) · [Architecture](#architecture) · [Deploy](#deploy-on-virtax-0122)
 
 </div>
 

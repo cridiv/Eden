@@ -8,6 +8,7 @@ import Tracked from "@/components/sections/Tracked";
 import GitInspired from "@/components/sections/GitInspired";
 import UseCases from "@/components/sections/UseCases";
 import CliSection from "@/components/sections/CliSection";
+import AgentSkillSection from "@/components/sections/AgentSkillSection";
 import InstallSection from "@/components/sections/InstallSection";
 
 export default function Home() {
@@ -23,6 +24,7 @@ export default function Home() {
         <GitInspired />
         <UseCases />
         <CliSection />
+        <AgentSkillSection />
         <InstallSection />
         <Footer />
       </main>

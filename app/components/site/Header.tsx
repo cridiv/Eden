@@ -7,7 +7,7 @@ import ActionButton from "@/components/ui/ActionButton";
 const NAV = [
   { href: "#how-it-works", label: "How it works" },
   { href: "#concepts", label: "Concepts" },
-  { href: "#use-cases", label: "Use cases" },
+  { href: "#agents", label: "Agents" },
   { href: "#cli", label: "CLI" },
 ];
 
