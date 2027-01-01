@@ -9,6 +9,8 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,6 +60,16 @@ func main() {
 		err = runVerifyConflicts(ctx, historyURL, dsn)
 	case "verify-rollback":
 		err = runVerifyRollback(ctx, dsn)
+	case "soak-batch":
+		if len(os.Args) != 4 {
+			log.Fatalf("usage: eden-probe soak-batch <start> <end>")
+		}
+		lo, e1 := strconv.Atoi(os.Args[2])
+		hi, e2 := strconv.Atoi(os.Args[3])
+		if e1 != nil || e2 != nil || lo < 1 || hi < lo {
+			log.Fatalf("invalid soak-batch range: %v %v", os.Args[2], os.Args[3])
+		}
+		err = runSoakBatch(ctx, historyURL, dsn, lo, hi)
 	default:
 		err = fmt.Errorf("unknown subcommand %q", os.Args[1])
 	}
@@ -548,6 +560,122 @@ func runVerifyRollback(ctx context.Context, dsn string) error {
 		return fmt.Errorf("expected rollback_check table to be rolled back, but found %q", *regclass)
 	}
 	log.Printf("  verified Postgres rolled back BOTH DDL migration and earlier row atomically")
+	return nil
+}
+
+// runSoakBatch runs repeated end-to-end merge, conflict, and atomic rollback
+// trials against real historyd + real Postgres 16 (used across a hard SIGKILL
+// of historyd in tests/docker/run.sh to prove crash durability).
+func runSoakBatch(ctx context.Context, historyURL, dsn string, startIdx, endIdx int) error {
+	var planLatencies []time.Duration
+	cleanCount, conflictCount, rollbackCount := 0, 0, 0
+
+	for i := startIdx; i <= endIdx; i++ {
+		// Alternate between clean 3-way merge planning, conflict detection + resolution,
+		// and real Postgres transactional apply / rollback verification.
+		switch i % 3 {
+		case 1:
+			t0 := time.Now()
+			var plan shared.MergePlan
+			if err := postJSON(ctx, historyURL+"/v1/merge/plan", shared.MergePlanRequest{
+				ForkA: "cp-a", ForkB: "cp-b",
+			}, http.StatusOK, &plan); err != nil {
+				return fmt.Errorf("trial %d clean merge plan: %w", i, err)
+			}
+			planLatencies = append(planLatencies, time.Since(t0))
+			if len(plan.Conflicts) != 0 {
+				return fmt.Errorf("trial %d: expected 0 conflicts, got %+v", i, plan.Conflicts)
+			}
+			// Verify merged file blob is readable and intact after any crash/restart.
+			var mergedSHA string
+			for _, a := range plan.Actions {
+				if a.Kind == "write_file" && a.Target == "src/checkout.js" {
+					if m, ok := a.Value.(map[string]any); ok {
+						mergedSHA, _ = m["sha256"].(string)
+					}
+				}
+			}
+			raw, err := getBlob(ctx, historyURL, mergedSHA)
+			if err != nil || !strings.Contains(string(raw), "retries = 3") || !strings.Contains(string(raw), "chargeWithReceipt") {
+				return fmt.Errorf("trial %d: merged blob mismatch (err=%v): %q", i, err, string(raw))
+			}
+			cleanCount++
+
+		case 2:
+			t0 := time.Now()
+			var dry shared.MergePlan
+			if err := postJSON(ctx, historyURL+"/v1/merge/plan", shared.MergePlanRequest{
+				ForkA: "cp-cf-a", ForkB: "cp-cf-b",
+			}, http.StatusOK, &dry); err != nil {
+				return fmt.Errorf("trial %d conflict plan: %w", i, err)
+			}
+			planLatencies = append(planLatencies, time.Since(t0))
+			var resolutions []shared.ConflictResolution
+			for _, c := range dry.Conflicts {
+				resolutions = append(resolutions, shared.ConflictResolution{ConflictID: c.ID, Choice: "a"})
+			}
+			if len(resolutions) < 2 {
+				return fmt.Errorf("trial %d: expected >=2 live Postgres conflicts, got %d", i, len(resolutions))
+			}
+			var resolved shared.MergePlan
+			if err := postJSON(ctx, historyURL+"/v1/merge/plan", shared.MergePlanRequest{
+				ForkA: "cp-cf-a", ForkB: "cp-cf-b", Resolutions: resolutions,
+			}, http.StatusOK, &resolved); err != nil {
+				return fmt.Errorf("trial %d resolve plan: %w", i, err)
+			}
+			if len(resolved.Conflicts) != 0 {
+				return fmt.Errorf("trial %d: unresolved conflicts remain: %+v", i, resolved.Conflicts)
+			}
+			conflictCount++
+
+		case 0:
+			// Verify real Postgres atomic DDL+DML rollback on injected constraint violation.
+			tmpBlobs, err := history.NewBlobStore(fmt.Sprintf("/tmp/eden-soak-rb-%d", i), nil)
+			if err != nil {
+				return err
+			}
+			tbl := fmt.Sprintf("soak_rb_%d", i)
+			migMeta, err := tmpBlobs.Put(ctx, []byte(fmt.Sprintf(`CREATE TABLE %s (id INTEGER PRIMARY KEY, note TEXT NOT NULL);`, tbl)))
+			if err != nil {
+				return err
+			}
+			err = history.ApplyDBMergePostgres(ctx, dsn, tmpBlobs,
+				[]shared.MigrationChange{{Path: fmt.Sprintf("migrations/9%02d_rb.sql", i), Hash: migMeta.SHA256, OrderKey: fmt.Sprintf("9%02d", i)}},
+				[]shared.RowChange{
+					{Table: tbl, PK: map[string]any{"id": 1}, Op: shared.RowOpInsert, After: map[string]any{"id": 1, "note": "ok"}},
+					{Table: tbl, PK: map[string]any{"id": 2}, Op: shared.RowOpInsert, After: map[string]any{"id": 2, "note": nil}},
+				},
+			)
+			if err == nil {
+				return fmt.Errorf("trial %d: expected Postgres NOT NULL error, got nil", i)
+			}
+			conn, err := pgx.Connect(ctx, dsn)
+			if err != nil {
+				return err
+			}
+			var reg *string
+			if err := conn.QueryRow(ctx, `SELECT to_regclass($1)::text`, "public."+tbl).Scan(&reg); err != nil {
+				conn.Close(ctx)
+				return err
+			}
+			conn.Close(ctx)
+			if reg != nil {
+				return fmt.Errorf("trial %d: table %s leaked after rollback", i, tbl)
+			}
+			rollbackCount++
+		}
+	}
+
+	sort.Slice(planLatencies, func(i, j int) bool { return planLatencies[i] < planLatencies[j] })
+	p50 := time.Duration(0)
+	maxD := time.Duration(0)
+	if len(planLatencies) > 0 {
+		p50 = planLatencies[len(planLatencies)/2]
+		maxD = planLatencies[len(planLatencies)-1]
+	}
+	log.Printf("  [soak %d..%d] %d/%d passed (%d clean, %d conflict+resolve, %d atomic Postgres rollbacks) | plan p50=%s max=%s",
+		startIdx, endIdx, (endIdx - startIdx + 1), (endIdx - startIdx + 1),
+		cleanCount, conflictCount, rollbackCount, fmtMS(p50), fmtMS(maxD))
 	return nil
 }
 

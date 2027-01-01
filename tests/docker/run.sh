@@ -77,7 +77,21 @@ echo "==> Scenario 5: Live Postgres row conflicts (row_update + row_pk_collision
 echo "==> Scenario 6: Live Postgres atomic DDL+DML rollback on NOT NULL violation"
 (cd "$DOCKER_DIR" && docker compose exec -T pg-merged /usr/local/bin/eden-probe verify-rollback)
 
+echo "==> Scenario 7: 25-trial repeated Postgres 16 soak + mid-merge SIGKILL crash recovery"
+(cd "$DOCKER_DIR" && docker compose exec -T pg-merged /usr/local/bin/eden-probe soak-batch 1 12)
+echo "  [crash] Sending SIGKILL to historyd container mid-soak..."
+(cd "$DOCKER_DIR" && docker compose kill -s KILL historyd && docker compose start historyd)
+for _ in $(seq 1 30); do
+  if curl -fsS http://127.0.0.1:18080/healthz >/dev/null 2>&1; then
+    break
+  fi
+  sleep 1
+done
+echo "  [crash] historyd recovered after SIGKILL; running trials 13..25..."
+(cd "$DOCKER_DIR" && docker compose exec -T pg-merged /usr/local/bin/eden-probe soak-batch 13 25)
+
 echo ""
 echo "=========================================="
-echo " ALL 6 LIVE DOCKER SCENARIOS PASSED!"
+echo " ALL 7 LIVE DOCKER SCENARIOS PASSED!"
+echo " (including 25/25 Postgres 16 soak + SIGKILL)"
 echo "=========================================="

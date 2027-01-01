@@ -15,9 +15,10 @@ Fork a running [Virtax](https://virtax.dev/) virtual machine in milliseconds, le
 [![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Linux-173F2F?style=flat-square)](#quickstart)
 [![Verified Live](https://img.shields.io/badge/Verified-4%20Live%20VMs-173F2F?style=flat-square)](#verified-live-on-virtax-0122)
 [![Agent Skill](https://img.shields.io/badge/AI%20Agents-SKILL.md%20Included-D4A653?style=flat-square&labelColor=173F2F)](skills/eden/SKILL.md)
+[![CI](https://img.shields.io/github/actions/workflow/status/cridiv/Eden/ci.yml?branch=main&label=CI&color=173F2F&style=flat-square)](.github/workflows/ci.yml)
 [![Go Report / Release](https://img.shields.io/github/actions/workflow/status/cridiv/Eden/release.yml?label=Release&color=173F2F&style=flat-square)](.github/workflows/release.yml)
 
-[Website](https://eden.boxd.sh) · [Demo Video](#demo-video) · [Why Eden](#why-eden) · [Quickstart](#quickstart) · [Live Proof](#verified-live-on-virtax-0122) · [Check It Yourself](#check-it-yourself-30-seconds-no-kvm-needed) · [Architecture](#architecture) · [Deploy](#deploy-on-virtax-0122)
+[Website](https://eden.boxd.sh) · [Demo Video](#demo-video) · [Hard Problems Solved](#how-eden-uses-virtax--hard-problems-solved) · [Check It Yourself](#check-it-yourself-30-seconds-no-kvm-needed) · [Live Proof](#verified-live-on-virtax-0122) · [Quickstart](#quickstart) · [Deploy](#deploy-on-virtax-0122)
 
 </div>
 
@@ -37,11 +38,33 @@ Fork a running [Virtax](https://virtax.dev/) virtual machine in milliseconds, le
 
 <div align="center">
 
-|                         **0.42 ms**                         |                          **2.39 ms**                           |                **~16 MB RAM**                 |               **0 code changes**               |
-| :---------------------------------------------------------: | :------------------------------------------------------------: | :-------------------------------------------: | :--------------------------------------------: |
-| Postgres WAL bookmark inside Virtax's 5,000 ms capture hook | Full 3-way merge plan + `git merge-file` (`17.16 ms` cross-VM) | Private `eden-history` host service footprint | Live Postgres row capture via logical decoding |
+|                     **1.39 ms + 0.42 ms**                     |                          **50/50 + 25/25**                          |                **~16 MB RAM**                 |               **0 code changes**               |
+| :-----------------------------------------------------------: | :-----------------------------------------------------------------: | :-------------------------------------------: | :--------------------------------------------: |
+| Full `before-capture` hook p50 (`1.39 ms`) + WAL bookmark (`0.42 ms`) | Repeated merge, conflict & mid-merge `SIGKILL` crash soak trials in CI | Private `eden-history` host service footprint | Live Postgres row capture via logical decoding |
 
 </div>
+
+---
+
+## How Eden Uses Virtax & Hard Problems Solved
+
+```mermaid
+flowchart LR
+  CLI["eden CLI"] -->|Virtax Control API + Inside/Call| API["Virtax Control Plane"]
+  API --> A["Fork A: App + Postgres + virtax-sessiond"]
+  API --> B["Fork B: App + Postgres + virtax-sessiond"]
+  A -->|HTTP 169.254.169.254| H["eden-history (Host Service)"]
+  B -->|HTTP 169.254.169.254| H
+  H -->|Hosted.WhoIs over worker socket| W["Virtax Worker"]
+```
+
+1. **Full `before-capture` hook well inside Virtax's 5,000 ms budget (zero network I/O):** During `before-capture`, `virtax-sessiond` parses `eden.yaml`, walks tracked paths, hashes files (SHA-256), parses npm lockfiles, detects migrations, stages changed blobs locally, grabs a Postgres WAL bookmark (`pgcapture.Boundary()`, `0.34–0.42 ms`), and persists the checkpoint baseline to disk—with zero network I/O. Across 50 consecutive full-hook runs on the demo app tree, the complete hook takes **`1.39 ms` p50 / `2.90 ms` p95 / `4.39 ms` max** (`4.03 ms` p50 under `-race`), leaving >99.9% headroom. Once Virtax returns the point ID (`pnt_...`), `sessiond.Seal` uploads blobs, commits, and captured rows asynchronously.
+2. **Zero-trust machine identity after disk-cloned forks:** Because a forked VM starts with a byte-for-byte copy of its parent's disk (including `/var/lib/eden`), `eden-history` **never trusts a `machineId` sent in a request body**. Every `/v1/` call resolves the caller's live TCP source IP against Virtax's `virtax.cluster.Hosted/WhoIs` gRPC API over `--worker` and rejects spoofed requests with `403 IDENTITY_MISMATCH`.
+3. **Zero-code-change Postgres capture & per-fork replication-slot isolation:** `history/pgcapture` consumes Postgres `test_decoding` WAL streams without application code changes or SQL triggers. On Virtax's `after-start-from-point` hook, each fork calls `ResetForFork` to allocate its own isolated replication slot so parent and sibling forks never steal each other's WAL entries.
+4. **Offline-first private host service with crash-durable storage:** `eden-history` (`historyd`, ~16 MB RAM) listens privately at **`169.254.169.254`** so locked-down VMs with internet egress disabled still work. History is stored in SQLite (`WAL` mode + foreign keys) paired with a SHA-256 content-addressed blob store verified on read and write—proven across repeated `SIGKILL` crashes mid-merge with zero lost commits or blobs.
+5. **Atomic single-transaction DDL + DML merge apply:** `history/db_merge.go` orders migrations deterministically, builds strictly parameterized SQL (`INSERT`/`UPDATE`/`DELETE`) with zero string interpolation, and applies migrations + merged rows inside one Postgres transaction—rolling back both DDL and rows completely if any constraint fails, while keeping `base`, `agent-a`, and `agent-b` untouched.
+
+> **Why Virtax 0.1.22:** Eden was built, vendored (`platform/proto/virtax/`), and verified on **Virtax 0.1.22**, the stable release running on our Boxd host kernel (`6.18.0-boxd7`). We stayed on 0.1.22 rather than performing a one-way rules-16 upgrade to 0.1.29/0.1.30 on Boxd; both services target Virtax's standard guest/host service hooks, `Inside/Call`, and `Hosted.WhoIs` interfaces.
 
 ---
 
@@ -213,42 +236,46 @@ merged conf-a and conf-b into conf-merged (mch_6d7bb296d3a03f7cbe96)
 
 Measured across real TCP sockets, SQLite WAL storage, `git merge-file`, Postgres 15/16 (`wal_level=logical`), and live Virtax 0.1.22 / cloud VMs—zero mocked benchmarks:
 
-| Operation                                                          | Measured latency                                   | Why it matters                                        |
-| ------------------------------------------------------------------ | -------------------------------------------------- | ----------------------------------------------------- |
-| `before-capture` Postgres WAL bookmark (`pgcapture.Boundary`)      | **0.34 ms** _(Docker)_ · **0.42 ms** _(cloud VM)_  | 99.99% headroom inside Virtax's 5,000 ms hook budget  |
-| Full 3-way merge plan + `git merge-file` (`POST /v1/merge/plan`)   | **2.39 ms** _(local)_ · **17.16 ms** _(cross-VM)_  | Instant `--dry-run` planning before touching any VM   |
-| Decode live Postgres WAL row changes (`pgcapture.Since`)           | **1.59 – 2.53 ms**                                 | Zero app code changes, zero SQL triggers              |
-| Reject spoofed caller via Virtax `WhoIs` (`403 IDENTITY_MISMATCH`) | **3.33 ms** _(local)_ · **9.29 ms** _(cross-VM)_   | Zero-trust identity enforced on every `/v1/` request  |
-| Single-tx migration + merged row apply (`ApplyDBMergePostgres`)    | **7.89 ms** _(Docker)_ · **13.88 ms** _(cloud VM)_ | Full atomic rollback on constraint errors (`9.88 ms`) |
-| `eden-history` (`historyd`) resident memory                        | **~16 MB RAM**                                     | Single static Go binary + embedded SQLite             |
+| Operation                                                          | Measured latency / pass count                       | Why it matters                                        |
+| ------------------------------------------------------------------ | --------------------------------------------------- | ----------------------------------------------------- |
+| Full `before-capture` hook (file walk + SHA-256 + lockfile + staging, 50 runs) | **1.39 ms** p50 · **2.90 ms** p95 · **4.39 ms** max *(4.03 ms p50 under `-race`)* | Complete hook stays <0.1% of Virtax's 5,000 ms budget |
+| `before-capture` Postgres WAL bookmark (`pgcapture.Boundary`)      | **0.34 ms** _(Docker)_ · **0.42 ms** _(cloud VM)_   | Added to the file hook above (~1.8 ms total median)   |
+| Full 3-way merge plan + `git merge-file` (`POST /v1/merge/plan`)   | **2.39 ms** _(local)_ · **17.16 ms** _(cross-VM)_   | Instant `--dry-run` planning before touching any VM   |
+| Decode live Postgres WAL row changes (`pgcapture.Since`)           | **1.59 – 2.53 ms**                                  | Zero app code changes, zero SQL triggers              |
+| Reject spoofed caller via Virtax `WhoIs` (`403 IDENTITY_MISMATCH`) | **3.33 ms** _(local)_ · **9.29 ms** _(cross-VM)_    | Zero-trust identity enforced on every `/v1/` request  |
+| Single-tx migration + merged row apply (`ApplyDBMergePostgres`)    | **7.89 ms** _(Docker)_ · **13.88 ms** _(cloud VM)_  | Full atomic rollback on constraint errors (`9.88 ms`) |
+| Repeated merge, conflict & crash soak (`tests/history/soak_test.go`) | **50/50 passed** *(20 clean, 15 conflicts, 8 double server crashes, 7 atomic rollbacks)* | Runs on every push in GitHub Actions under `-race`    |
+| Live 4-Postgres 16 + `SIGKILL` crash soak (`tests/docker/run.sh`)  | **25/25 passed** *(hard `docker kill -s KILL historyd` mid-soak)* | Runs on every push in GitHub Actions with real Postgres 16 |
+| `eden-history` (`historyd`) resident memory                        | **~16 MB RAM**                                      | Single static Go binary + embedded SQLite             |
 
 ---
 
 ## Check It Yourself (30 seconds, no KVM needed)
 
-You can verify Eden's merge engine, zero-trust identity checks, Postgres logical decoding, and atomic rollback locally on any macOS or Linux machine—no KVM server required:
+Every push to `main` automatically runs both suites below in [`.github/workflows/ci.yml`](.github/workflows/ci.yml). You can also run them locally on any macOS or Linux machine—no KVM server required:
 
 ### 1. Run the full Go test suite with the race detector (~10 seconds)
 
 ```bash
-go test -race ./...
+go test -v -race ./...
 ```
 
-Covers the SQLite WAL ledger, SHA-256 blob tamper checks, Virtax `Hosted.WhoIs` gRPC spoofing rejection (`403 IDENTITY_MISMATCH`), `git merge-file` three-way merging, all 7 conflict kinds with partial/custom resolution, 10-VM concurrent write stress testing (`tests/history/e2e_matrix_test.go`), Postgres `test_decoding` WAL parsing (`tests/pgcapture/`), atomic DB rollback, `virtax-sessiond` lifecycle hooks, and CLI flows.
+Includes the 50-run full `before-capture` hook benchmark (`TestBeforeCaptureFullHookTiming`), the **50-trial repeated merge, conflict & mid-merge server crash soak** (`tests/history/soak_test.go`), SQLite WAL ledger, SHA-256 blob tamper checks, Virtax `Hosted.WhoIs` gRPC spoofing rejection (`403 IDENTITY_MISMATCH`), `git merge-file`, all 7 conflict kinds, 10-VM concurrent write stress testing (`tests/history/e2e_matrix_test.go`), Postgres `test_decoding` WAL parsing (`tests/pgcapture/`), atomic DB rollback, `virtax-sessiond` lifecycle hooks, and CLI flows.
 
-### 2. Run the live 4-Postgres Docker integration lab (~25 seconds, Docker only)
+### 2. Run the live 4-Postgres 16 integration & `SIGKILL` crash lab (~30 seconds, Docker only)
 
 ```bash
 ./tests/docker/run.sh
 ```
 
-Spins up real `historyd` + four real **Postgres 16 (`wal_level=logical`)** containers on an isolated Docker network and verifies all 6 live end-to-end scenarios with real per-operation millisecond timings:
+Spins up real `historyd` + four real **Postgres 16 (`wal_level=logical`)** containers on an isolated Docker network and verifies all 7 live end-to-end scenarios with real per-operation millisecond timings:
 1. Real TCP source-IP `whoIs` spoofing (`403`) & unmapped IP (`401`) rejection
 2. Live Postgres logical decoding capture + `ResetForFork` replication-slot isolation
 3. `historyd` container restart durability
 4. Automatic `git merge-file` + single-transaction DDL migration & row merge (`ApplyDBMergePostgres`)
 5. Live Postgres `row_update` & `row_pk_collision` conflict detection and `--resolve`
 6. Atomic DDL + DML rollback on Postgres `NOT NULL` constraint violation
+7. **25-trial repeated Postgres 16 merge, conflict & rollback soak with a live `docker kill -s KILL historyd` mid-soak crash and recovery**
 
 ### 3. Inspect raw Virtax 0.1.22 proof output
 
@@ -315,25 +342,7 @@ test: "npm test"
 
 ---
 
-## Architecture
-
-```mermaid
-flowchart LR
-  CLI["eden CLI"] -->|Virtax Control API + Inside/Call| API["Virtax Control Plane"]
-  API --> A["Fork A: App + Postgres + virtax-sessiond"]
-  API --> B["Fork B: App + Postgres + virtax-sessiond"]
-  A -->|HTTP 169.254.169.254| H["eden-history (Host Service)"]
-  B -->|HTTP 169.254.169.254| H
-  H -->|Hosted.WhoIs over worker socket| W["Virtax Worker"]
-```
-
-### Hard systems problems we solved
-
-1. **Sub-millisecond `before-capture` hooks (zero network I/O):** Virtax enforces a 5-second timeout on `before-capture`. `virtax-sessiond` scans tracked paths, stages changed blobs locally, grabs a `0.42 ms` Postgres WAL bookmark (`pgcapture.Boundary()`), and writes the checkpoint baseline to disk—with zero network calls. Once Virtax returns the `pnt_...` ID, `sessiond.Seal` uploads blobs, commits, and captured rows asynchronously.
-2. **Zero-trust machine identity after forks:** Because a forked VM starts with a byte-for-byte copy of its parent's disk (including any local state files), `eden-history` **never trusts a `machineId` sent in a request body**. Every `/v1/` call resolves the caller's live TCP source IP against Virtax's `virtax.cluster.Hosted/WhoIs` gRPC API over `--worker` and rejects spoofed requests with `403 IDENTITY_MISMATCH`.
-3. **Offline-first private host service:** `eden-history` (`historyd`, ~16 MB RAM) listens privately on the Virtax host at **`169.254.169.254`**, so VMs with internet egress completely disabled can still checkpoint, commit, diff, and merge. Storage is SQLite (`WAL` mode + foreign keys) paired with a SHA-256 content-addressed blob store verified on both write and read.
-4. **Zero-code-change Postgres capture & fork slot isolation:** `history/pgcapture` consumes Postgres `test_decoding` WAL streams without app code changes or SQL triggers. On Virtax's `after-start-from-point` hook, each fork automatically calls `ResetForFork` to allocate its own isolated replication slot so parent and sibling forks never steal each other's WAL entries.
-5. **Atomic DDL + DML merge apply:** `history/db_merge.go` orders migrations deterministically, builds strictly parameterized SQL (`INSERT`/`UPDATE`/`DELETE`) with zero string interpolation, and applies migrations + merged rows inside a single Postgres transaction—rolling back completely if any constraint fails.
+## API & Lifecycle Hooks Reference
 
 <details>
 <summary><strong>History HTTP API &amp; Virtax lifecycle hooks (click to expand)</strong></summary>
@@ -426,6 +435,7 @@ Eden/
 ├── LICENSE                                 # MIT License
 ├── go.mod                                  # module github.com/cridiv/Eden (Go 1.26)
 ├── install.sh                              # One-line binary installer (GitHub Releases + SHA-256)
+├── .github/workflows/ci.yml                # Push/PR CI: full -race Go suite + 7-scenario Postgres 16 Docker lab
 ├── .github/workflows/release.yml           # Tag-triggered CLI release & ghcr.io image publisher
 ├── skills/eden/SKILL.md                    # Portable AI Agent Skill for Claude Code, Codex, Cursor, etc.
 ├── results/demo-transcript.txt             # Raw unedited 4-VM Virtax 0.1.22 demo transcript

@@ -1,0 +1,50 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+jobs:
+  go-tests:
+    name: Go build, vet & race tests (50-trial soak)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build and vet all packages
+        run: |
+          go build ./...
+          go vet ./...
+
+      - name: Run full test suite with race detector
+        run: |
+          go test -v -race -count=1 \
+            ./shared/... \
+            ./history/... \
+            ./platform/... \
+            ./tests/shared/... \
+            ./tests/history/... \
+            ./tests/pgcapture/...
+
+  docker-postgres-lab:
+    name: Live 4-Postgres 16 integration & SIGKILL crash lab
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+
+      - name: Run 7-scenario live Postgres 16 + SIGKILL soak lab
+        run: ./tests/docker/run.sh
