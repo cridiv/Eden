@@ -1,5 +1,4 @@
 <div align="center">
-
 <h1>
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="app/public/brand/eden-hex-merge-dark.svg">
@@ -102,7 +101,7 @@ eden status web
 
 ### 3. Use Eden with AI Coding Agents
 
-Eden ships a ready-to-use portable Agent Skill at [`skills/eden/SKILL.md`](skills/eden/SKILL.md)—no separate MCP server to host or maintain. Any agent that can run shell commands (Claude Code, Codex, Cursor, Antigravity, Gemini CLI) learns the exact `eden` CLI commands plus strict merge-safety guardrails (always `--dry-run` first, never guess conflict winners, never pass `--ignore-untracked` silently, always merge into a fresh target VM).
+Eden ships a ready-to-use portable Agent Skill at [`skills/eden/SKILL.md`](skills/eden/SKILL.md). Any agent that can run shell commands (Claude Code, Codex, Cursor, Antigravity, Gemini CLI) learns the exact `eden` CLI commands plus strict merge-safety guardrails (always `--dry-run` first, never guess conflict winners, never pass `--ignore-untracked` silently, always merge into a fresh target VM).
 
 ```bash
 # Install directly via skills.sh (or copy skills/eden/ into .agents/skills/eden/ or .claude/skills/eden/)
@@ -117,7 +116,7 @@ Once installed, prompt your agent naturally:
 
 ## Verified Live on Virtax 0.1.22
 
-Every command and output below comes directly from our live 4-VM Virtax 0.1.22 run ([`docs/demo-transcript.txt`](docs/demo-transcript.txt)) with **zero `--ignore-untracked` flags** and **zero faked output**.
+Every command and output below comes directly from our live 4-VM Virtax 0.1.22 run with **zero `--ignore-untracked` flags** and **zero faked output**.
 
 ### The workflow
 
@@ -392,7 +391,7 @@ Eden/
 ├── install.sh                              # One-line binary installer (GitHub Releases + SHA-256)
 ├── .github/workflows/release.yml           # Tag-triggered CLI release & ghcr.io image publisher
 ├── skills/eden/SKILL.md                    # Portable AI Agent Skill for Claude Code, Codex, Cursor, etc.
-├── docs/assets/                            # Official Eden SVG & PNG logos (dark + light variants)
+├── app/assets/                             # Official Eden SVG & PNG logos (dark + light variants)
 ├── shared/                                 # Shared contracts between history & platform
 │   ├── types.go                            # Commit, Checkpoint, ChangeSet, MergePlan, Conflict
 │   ├── rpc.go                              # History HTTP + sessiond call contracts & error codes
