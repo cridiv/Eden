@@ -18,7 +18,11 @@ const COLUMNS = [
     links: [
       { href: "#cli", label: "CLI" },
       { href: "#install", label: "Install" },
-      { href: "https://github.com/cridiv/Eden", label: "GitHub", external: true },
+      {
+        href: "https://github.com/cridiv/Eden",
+        label: "GitHub",
+        external: true,
+      },
     ],
   },
 ];
@@ -29,7 +33,10 @@ export default function Footer() {
       <div className="w-full overflow-hidden">
         {/* Top CTA Card with GradientWaves */}
         <div className="relative overflow-hidden border-b border-line-dark bg-night-3 px-5 py-20 text-center sm:px-8 sm:py-24 lg:px-12">
-          <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+          >
             <GradientWaves horizonColor="#0b2317" waveColor="#31c776" />
           </div>
 
@@ -38,12 +45,18 @@ export default function Footer() {
               Merge the whole machine.
             </h2>
             <p className="mt-4 text-[15.5px] leading-relaxed text-night-ink">
-              Fork a running machine, let agents work in parallel, and verify the merged result.
+              Fork a running machine, let agents work in parallel, and verify
+              the merged result.
             </p>
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
               <ActionButton href="#install" variant="paper">
                 Get started
-                <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden="true">
+                <svg
+                  viewBox="0 0 16 16"
+                  className="size-3.5"
+                  fill="none"
+                  aria-hidden="true"
+                >
                   <path
                     d="M3 8h10M9 4l4 4-4 4"
                     stroke="currentColor"
@@ -93,7 +106,10 @@ export default function Footer() {
             </p>
           </div>
 
-          <nav aria-label="Footer" className="grid grid-cols-2 gap-8 md:justify-self-end md:min-w-[260px]">
+          <nav
+            aria-label="Footer"
+            className="grid grid-cols-2 gap-8 md:justify-self-end md:min-w-[260px]"
+          >
             {COLUMNS.map((col) => (
               <div key={col.title} className="flex flex-col gap-2.5">
                 <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-night-muted">
@@ -120,7 +136,7 @@ export default function Footer() {
           aria-hidden="true"
           className="relative h-36 w-full overflow-hidden bg-night sm:h-44 md:h-52"
         >
-          <ShapeWaves wordmark="Eden" />
+          <ShapeWaves />
         </div>
       </div>
     </footer>
