@@ -3,7 +3,7 @@ package pgcapture
 import (
 	"testing"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 func TestParseTestDecodingInsertAndBuildRowChange(t *testing.T) {

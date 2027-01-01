@@ -9,7 +9,7 @@ import (
 	"sort"
 	"strings"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 // Planner orchestrates lineage resolution, untracked-change checks, three-way comparison,

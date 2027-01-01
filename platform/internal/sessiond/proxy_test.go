@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 func TestCheckpointProxy(t *testing.T) {

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	sessiondpb "eden/platform/internal/sessiond/pb"
-	"eden/shared"
+	sessiondpb "github.com/cridiv/Eden/platform/internal/sessiond/pb"
+	"github.com/cridiv/Eden/shared"
 )
 
 const mergeUsage = "usage: eden merge <a> <b> --into <name> [--dry-run] [--resolve <id>=a|b|base] [--machine <name>] [--ignore-untracked]"

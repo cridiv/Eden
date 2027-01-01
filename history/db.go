@@ -13,7 +13,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 // ErrNotFound is returned when a requested record does not exist in the history database.

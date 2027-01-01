@@ -224,11 +224,13 @@ Measured across real TCP connections, SQLite WAL storage, `git merge-file`, real
 
 ## Repository layout
 
-One Go 1.26 module at the repository root (`module eden`):
+One Go 1.26 module at the repository root (`module github.com/cridiv/Eden`):
 
 ```text
 Eden/
-├── go.mod                                  # module eden (Go 1.26)
+├── go.mod                                  # module github.com/cridiv/Eden (Go 1.26)
+├── install.sh                              # One-line binary installer (GitHub Releases + SHA-256)
+├── .github/workflows/release.yml           # Tag-triggered CLI release & ghcr.io image publisher
 ├── README.md
 ├── shared/                                 # Shared contracts between history & platform
 │   ├── types.go                            # Commit, Checkpoint, ChangeSet, MergePlan, Conflict, ...
@@ -277,6 +279,24 @@ Eden/
 - Go **1.26+** (to build the CLI and run tests locally)
 - An `oci` application image containing Git and Postgres (`wal_level=logical`, primary keys on merged tables, and `REPLICA IDENTITY FULL` on tables where old row values must be tracked)
 
+### Install the `eden` CLI
+
+**1. With Go (primary method):**
+
+```bash
+go install github.com/cridiv/Eden/platform/cmd/eden@latest
+eden version
+```
+
+**2. Prebuilt binary (no Go required — macOS & Linux):**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/cridiv/Eden/main/install.sh | sh
+eden version
+```
+
+*(Downloads the matching `darwin`/`linux` release binary from GitHub Releases and verifies its SHA-256 checksum automatically.)*
+
 ### Build & run unit tests locally
 
 ```bash
@@ -286,16 +306,21 @@ go test -race ./...
 
 ### Build & deploy services on Virtax 0.1.22
 
-1. **Build and push the two service images** (replace `<registry>` with a durable registry such as `ghcr.io/<org>`):
+1. **Use the published `ghcr.io` images** (or build and push to your own registry):
 
    ```bash
-   # History host service (/bin/historyd + git)
-   docker build --platform linux/amd64 -f history/Dockerfile -t <registry>/eden-history:v1 .
-   docker push <registry>/eden-history:v1
+   # Published automatically on every v* release tag:
+   #   ghcr.io/cridiv/eden-history:latest
+   #   ghcr.io/cridiv/eden-sessiond:latest
 
-   # Guest service (/bin/virtax-sessiond)
-   docker build --platform linux/amd64 -f platform/image/Containerfile -t <registry>/eden-sessiond:v1 .
-   docker push <registry>/eden-sessiond:v1
+   # Or build manually:
+   docker build --platform linux/amd64 -f history/Dockerfile -t ghcr.io/cridiv/eden-history:v0.1.0 .
+   docker push ghcr.io/cridiv/eden-history:v0.1.0
+
+   GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build \
+     -o platform/.virtax/bin/virtax-sessiond ./platform/cmd/virtax-sessiond
+   docker build --platform linux/amd64 -f platform/image/Containerfile platform/.virtax/bin -t ghcr.io/cridiv/eden-sessiond:v0.1.0
+   docker push ghcr.io/cridiv/eden-sessiond:v0.1.0
    ```
 
 2. **Register both services in `cluster.toml`** (see [`platform/deploy/cluster.toml.example`](platform/deploy/cluster.toml.example)):
@@ -303,7 +328,7 @@ go test -race ./...
    ```toml
    [[cluster.guest_services]]
    name = "virtax-sessiond"
-   image = "<registry>/eden-sessiond:v1"
+   image = "ghcr.io/cridiv/eden-sessiond:latest"
    command = ["/bin/virtax-sessiond"]
    hooks = ["before-capture", "after-start-from-point", "after-wake"]
    keeps = "/var/lib/eden"
@@ -311,7 +336,7 @@ go test -race ./...
    [[cluster.host_services]]
    name = "eden-history"
    at = "169.254.169.254"
-   image = "<registry>/eden-history:v1"
+   image = "ghcr.io/cridiv/eden-history:latest"
    command = ["/bin/historyd"]
    config = { dataDir = "/var/lib/virtax/services/host/eden-history/data" }
    ```
@@ -330,7 +355,7 @@ go test -race ./...
    ```bash
    export VIRTAX_API=<cluster-host>
    export VIRTAX_API_KEY=<operator-key>
-   go run ./platform/cmd/eden status web
+   eden status web
    ```
 
 *(Note: `platform/scripts/install-server.sh` and `platform/scripts/demo.sh` are currently placeholder scaffolds; use `platform/deploy/cluster.toml.example` and the steps above for cluster deployment.)*

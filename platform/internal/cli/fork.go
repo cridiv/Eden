@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	sessiondpb "eden/platform/internal/sessiond/pb"
-	"eden/shared"
+	sessiondpb "github.com/cridiv/Eden/platform/internal/sessiond/pb"
+	"github.com/cridiv/Eden/shared"
 )
 
 const forkUsage = "usage: eden fork <point|checkpoint> <name> [--machine <proxy>]"

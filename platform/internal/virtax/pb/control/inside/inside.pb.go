@@ -7,8 +7,8 @@
 package inside
 
 import (
-	cluster "eden/platform/internal/virtax/pb/cluster"
-	machine "eden/platform/internal/virtax/pb/machine"
+	cluster "github.com/cridiv/Eden/platform/internal/virtax/pb/cluster"
+	machine "github.com/cridiv/Eden/platform/internal/virtax/pb/machine"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	timestamppb "google.golang.org/protobuf/types/known/timestamppb"

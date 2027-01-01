@@ -4,7 +4,7 @@ package hooks
 import (
 	"errors"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 // ErrNotImplemented is returned by scaffolded hook handlers.

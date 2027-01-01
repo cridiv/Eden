@@ -15,7 +15,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 const stateFilename = "pgcapture.json"

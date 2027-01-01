@@ -7,7 +7,7 @@ import (
 	"strconv"
 	"strings"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 // DecodedOp is the raw parsed representation of one Postgres test_decoding line.

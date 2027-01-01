@@ -3,7 +3,7 @@ package capture
 import (
 	"sort"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 func diffServices(before, after map[string]shared.ServiceSpec) []shared.ServiceChange {

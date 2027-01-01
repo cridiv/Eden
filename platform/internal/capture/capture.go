@@ -10,7 +10,7 @@ import (
 	"path/filepath"
 	"sort"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 // FileSnapshot is the tracked state of one file in a captured snapshot.

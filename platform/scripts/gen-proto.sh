@@ -34,20 +34,20 @@ if [ -d platform/.virtax/protoc/include ]; then
 fi
 
 MAPPINGS="
-Mvirtax/control/machine.proto=eden/platform/internal/virtax/pb/control/machine
-Mvirtax/control/point.proto=eden/platform/internal/virtax/pb/control/point
-Mvirtax/control/disk.proto=eden/platform/internal/virtax/pb/control/disk
-Mvirtax/control/inside.proto=eden/platform/internal/virtax/pb/control/inside
-Mvirtax/machine/machine.proto=eden/platform/internal/virtax/pb/machine
-Mvirtax/machine/model.proto=eden/platform/internal/virtax/pb/machine
-Mvirtax/cluster/cluster.proto=eden/platform/internal/virtax/pb/cluster
-Mvirtax/cluster/ingress.proto=eden/platform/internal/virtax/pb/cluster
-Mvirtax/cluster/access.proto=eden/platform/internal/virtax/pb/cluster
-Mvirtax/cluster/storage.proto=eden/platform/internal/virtax/pb/cluster
-Mvirtax/cluster/changes.proto=eden/platform/internal/virtax/pb/cluster
-Mvirtax/init/guest.proto=eden/platform/internal/virtax/pb/initpb
-Mvirtax/init/init.proto=eden/platform/internal/virtax/pb/initpb
-Meden/sessiond.proto=eden/platform/internal/sessiond/pb
+Mvirtax/control/machine.proto=github.com/cridiv/Eden/platform/internal/virtax/pb/control/machine
+Mvirtax/control/point.proto=github.com/cridiv/Eden/platform/internal/virtax/pb/control/point
+Mvirtax/control/disk.proto=github.com/cridiv/Eden/platform/internal/virtax/pb/control/disk
+Mvirtax/control/inside.proto=github.com/cridiv/Eden/platform/internal/virtax/pb/control/inside
+Mvirtax/machine/machine.proto=github.com/cridiv/Eden/platform/internal/virtax/pb/machine
+Mvirtax/machine/model.proto=github.com/cridiv/Eden/platform/internal/virtax/pb/machine
+Mvirtax/cluster/cluster.proto=github.com/cridiv/Eden/platform/internal/virtax/pb/cluster
+Mvirtax/cluster/ingress.proto=github.com/cridiv/Eden/platform/internal/virtax/pb/cluster
+Mvirtax/cluster/access.proto=github.com/cridiv/Eden/platform/internal/virtax/pb/cluster
+Mvirtax/cluster/storage.proto=github.com/cridiv/Eden/platform/internal/virtax/pb/cluster
+Mvirtax/cluster/changes.proto=github.com/cridiv/Eden/platform/internal/virtax/pb/cluster
+Mvirtax/init/guest.proto=github.com/cridiv/Eden/platform/internal/virtax/pb/initpb
+Mvirtax/init/init.proto=github.com/cridiv/Eden/platform/internal/virtax/pb/initpb
+Meden/sessiond.proto=github.com/cridiv/Eden/platform/internal/sessiond/pb
 "
 
 MAP_FLAGS=""
@@ -75,8 +75,8 @@ eden/sessiond.proto
 mkdir -p platform/internal/virtax/pb platform/internal/sessiond/pb
 
 "$PROTOC" $INCLUDES $PLUGIN_FLAGS $MAP_FLAGS \
-  --go_out=. --go_opt=module=eden \
-  --go-grpc_out=. --go-grpc_opt=module=eden \
+  --go_out=. --go_opt=module=github.com/cridiv/Eden \
+  --go-grpc_out=. --go-grpc_opt=module=github.com/cridiv/Eden \
   $FILES
 
 echo "generated Virtax and eden.sessiond Go bindings under platform/internal"

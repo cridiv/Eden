@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"eden/platform/internal/cli"
+	"github.com/cridiv/Eden/platform/internal/cli"
 )
 
 func main() {

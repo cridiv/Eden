@@ -4,7 +4,7 @@ import (
 	"log"
 	"os"
 
-	"eden/platform/internal/sessiond"
+	"github.com/cridiv/Eden/platform/internal/sessiond"
 )
 
 func main() {

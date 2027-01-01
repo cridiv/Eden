@@ -1,7 +1,23 @@
 // Package cli implements the eden command line interface.
 package cli
 
-import "fmt"
+import (
+	"fmt"
+	"runtime/debug"
+)
+
+// Version is overridden at release build time via -ldflags.
+var Version = "dev"
+
+func versionString() string {
+	if Version != "" && Version != "dev" {
+		return Version
+	}
+	if info, ok := debug.ReadBuildInfo(); ok && info.Main.Version != "" && info.Main.Version != "(devel)" {
+		return info.Main.Version
+	}
+	return "dev"
+}
 
 const rootUsage = `usage: eden <command> [args]
 
@@ -14,6 +30,7 @@ commands:
   diff <a> <b> [--stat] [--machine <name>]   compare two forks
   merge <a> <b> --into <name> [--dry-run] [--ignore-untracked]
                                              merge two forks into a new fork
+  version                                    print the eden CLI version
 `
 
 // Run dispatches an eden subcommand.
@@ -25,6 +42,9 @@ func Run(args []string) error {
 	switch args[0] {
 	case "-h", "--help", "help":
 		fmt.Print(rootUsage)
+		return nil
+	case "version", "-v", "--version":
+		fmt.Printf("eden %s\n", versionString())
 		return nil
 	case "status":
 		return runStatus(args[1:])

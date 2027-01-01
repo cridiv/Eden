@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"eden/shared"
+	"github.com/cridiv/Eden/shared"
 )
 
 const defaultMaxBlobBytes = 32 << 20 // 32 MiB

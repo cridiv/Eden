@@ -8,7 +8,7 @@ package inside
 
 import (
 	context "context"
-	cluster "eden/platform/internal/virtax/pb/cluster"
+	cluster "github.com/cridiv/Eden/platform/internal/virtax/pb/cluster"
 	grpc "google.golang.org/grpc"
 	codes "google.golang.org/grpc/codes"
 	status "google.golang.org/grpc/status"

@@ -14,8 +14,8 @@ import (
 	"testing"
 	"time"
 
-	"eden/platform/internal/virtax/pb/initpb"
-	"eden/shared"
+	"github.com/cridiv/Eden/platform/internal/virtax/pb/initpb"
+	"github.com/cridiv/Eden/shared"
 )
 
 func TestApplyReloadsManifestForServiceRestart(t *testing.T) {

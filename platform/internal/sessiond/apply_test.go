@@ -13,8 +13,8 @@ import (
 	"sync"
 	"testing"
 
-	"eden/platform/internal/virtax/pb/initpb"
-	"eden/shared"
+	"github.com/cridiv/Eden/platform/internal/virtax/pb/initpb"
+	"github.com/cridiv/Eden/shared"
 )
 
 type runnerCall struct {

@@ -14,9 +14,9 @@ import (
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
-	"eden/platform/internal/capture"
-	sessiondpb "eden/platform/internal/sessiond/pb"
-	"eden/shared"
+	"github.com/cridiv/Eden/platform/internal/capture"
+	sessiondpb "github.com/cridiv/Eden/platform/internal/sessiond/pb"
+	"github.com/cridiv/Eden/shared"
 )
 
 // Apply applies a merge plan on the merged fork.
