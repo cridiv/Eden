@@ -82,34 +82,41 @@ export default function HeroGraph() {
           role="img"
           aria-label="Interactive branch graph: click base, agent-a, agent-b, or main to inspect each machine state."
         >
-          <g fill="none" strokeWidth="2.5" strokeLinecap="round">
+          {/* Base muted track lines */}
+          <g fill="none" stroke="#1C3A2A" strokeWidth="2.5" strokeLinecap="round">
+            <path d="M70 110 C 122 110, 132 52, 200 52" />
+            <path d="M70 110 C 122 110, 132 168, 200 168" />
+            <path d="M216 52 C 295 52, 305 110, 384 110" />
+            <path d="M216 168 C 295 168, 305 110, 384 110" />
+          </g>
+
+          {/* Looping animated lines: base -> forks -> main -> loop back */}
+          <g fill="none" strokeWidth="2.8" strokeLinecap="round">
             <path
-              className="graph-draw"
+              className="graph-loop-1"
               pathLength={1}
               d="M70 110 C 122 110, 132 52, 200 52"
-              stroke={active === "agent-a" || active === "main" ? "#31C776" : "#1C3A2A"}
-              style={{ transition: "stroke 220ms ease" }}
+              stroke={active === "agent-b" ? "#1C3A2A" : "#31C776"}
             />
             <path
-              className="graph-draw"
+              className="graph-loop-1"
               pathLength={1}
               d="M70 110 C 122 110, 132 168, 200 168"
-              stroke={active === "agent-b" || active === "main" ? "#D9A441" : "#1C3A2A"}
-              style={{ transition: "stroke 220ms ease", animationDelay: "0.15s" }}
+              stroke={active === "agent-a" ? "#1C3A2A" : "#D9A441"}
+              style={{ animationDelay: "0.14s" }}
             />
             <path
-              className="graph-draw"
+              className="graph-loop-2"
               pathLength={1}
               d="M216 52 C 295 52, 305 110, 384 110"
-              stroke={active === "agent-a" || active === "main" ? "#8CF0B0" : "#1C3A2A"}
-              style={{ transition: "stroke 220ms ease", animationDelay: "0.3s" }}
+              stroke={active === "agent-b" ? "#1C3A2A" : "#8CF0B0"}
             />
             <path
-              className="graph-draw"
+              className="graph-loop-2"
               pathLength={1}
               d="M216 168 C 295 168, 305 110, 384 110"
-              stroke={active === "agent-b" || active === "main" ? "#D9A441" : "#1C3A2A"}
-              style={{ transition: "stroke 220ms ease", animationDelay: "0.4s" }}
+              stroke={active === "agent-a" ? "#1C3A2A" : "#D9A441"}
+              style={{ animationDelay: "0.14s" }}
             />
           </g>
 
@@ -126,7 +133,7 @@ export default function HeroGraph() {
               <circle cx="208" cy="168" r={active === "agent-b" ? 13 : 9} fill="#3B2E12" stroke="#F0D9A8" strokeWidth="2" style={{ transition: "r 180ms ease" }} />
               <circle cx="208" cy="168" r="4" fill="#D9A441" />
             </g>
-            <g onClick={() => setActive("main")}>
+            <g onClick={() => setActive("main")} className="graph-node-merge">
               <circle cx="392" cy="110" r={active === "main" ? 15 : 11} fill="#1F6B4A" stroke="#F7F3E8" strokeWidth="2" style={{ transition: "r 180ms ease" }} />
               <circle cx="392" cy="110" r="5" fill="#8CF0B0" />
             </g>

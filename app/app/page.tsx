@@ -1,3 +1,4 @@
+import Header from "@/components/site/Header";
 import Hero from "@/components/hero/Hero";
 import Footer from "@/components/site/Footer";
 import WhyEden from "@/components/sections/WhyEden";
@@ -11,17 +12,20 @@ import InstallSection from "@/components/sections/InstallSection";
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-night">
-      <Hero />
-      <WhyEden />
-      <HowItWorks />
-      <FieldGuide />
-      <Tracked />
-      <GitInspired />
-      <UseCases />
-      <CliSection />
-      <InstallSection />
-      <Footer />
-    </main>
+    <>
+      <Header />
+      <main className="min-h-screen bg-night">
+        <Hero />
+        <WhyEden />
+        <HowItWorks />
+        <FieldGuide />
+        <Tracked />
+        <GitInspired />
+        <UseCases />
+        <CliSection />
+        <InstallSection />
+        <Footer />
+      </main>
+    </>
   );
 }

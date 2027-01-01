@@ -1,14 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" fill="none" role="img" aria-label="Eden">
-  <title>Eden</title>
-  <defs>
-    <linearGradient id="leafshine" x1="222.4" y1="199.2" x2="398.4" y2="415.2" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#DEFF96"/>
-      <stop offset="0.48" stop-color="#C8F65A"/>
-      <stop offset="1" stop-color="#8CF0B0"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="118" fill="#0B0E13"/>
-  <rect x="1.5" y="1.5" width="509" height="509" rx="116.5" fill="none" stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="3"/>
-  <rect x="113.6" y="64.8" width="176" height="216" rx="62.4" fill="#566A2F" transform="rotate(-20 201.6 172.8)"/>
-  <rect x="222.4" y="199.2" width="176" height="216" rx="62.4" fill="url(#leafshine)" transform="rotate(-20 310.4 307.2)"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="1024" height="1024">
+  <rect width="256" height="256" fill="#173F2F"/>
+  <!-- Right branch: fork 45 deg out -> side node -> merge 45 deg back -->
+  <path d="M 128 186 L 168 146 L 168 118 L 128 78" fill="none" stroke="#A9C28A" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Left branch: fork 45 deg out -> side node -> merge 45 deg back -->
+  <path d="M 128 186 L 88 146 L 88 118 L 128 78" fill="none" stroke="#F5F1E6" stroke-width="13.5" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- Center bottom & top stems (drawn under outer hex for flush joins) -->
+  <path d="M 128 218 L 128 184" fill="none" stroke="#F5F1E6" stroke-width="13.5" stroke-linecap="butt"/>
+  <path d="M 128 78 L 128 38" fill="none" stroke="#D4A653" stroke-width="13.5" stroke-linecap="butt"/>
+  <!-- Outer rounded flat-top hexagon ON TOP for razor-sharp edge joins -->
+  <path d="M 217.00 105.48 Q 230.00 128.00 217.00 150.52 L 192.00 193.82 Q 179.00 216.33 153.00 216.33 L 103.00 216.33 Q 77.00 216.33 64.00 193.82 L 39.00 150.52 Q 26.00 128.00 39.00 105.48 L 64.00 62.18 Q 77.00 39.67 103.00 39.67 L 153.00 39.67 Q 179.00 39.67 192.00 62.18 Z" fill="none" stroke="#F5F1E6" stroke-width="16" stroke-linejoin="round"/>
+  <!-- Bottom base ring join cleanly masked + hollow side commit circles -->
+  <circle cx="88" cy="132" r="15" fill="#173F2F" stroke="#F5F1E6" stroke-width="13"/>
+  <circle cx="168" cy="132" r="15" fill="#173F2F" stroke="#A9C28A" stroke-width="13"/>
+  <!-- Top Warm amber merge node with clean knockout gap -->
+  <circle cx="128" cy="78" r="17.5" fill="#173F2F"/>
+  <circle cx="128" cy="78" r="12.5" fill="#D4A653"/>
 </svg>
