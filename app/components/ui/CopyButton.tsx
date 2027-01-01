@@ -32,15 +32,15 @@ export default function CopyButton({ text, className = "", variant = "dark" }: C
 
   const palette =
     variant === "light"
-      ? "border-ink/10 bg-ink/[0.04] text-ink/80 hover:bg-ink/[0.08] hover:text-ink focus-visible:outline-forest"
-      : "border-white/10 bg-white/[0.06] text-night-ink/85 hover:bg-white/[0.12] hover:text-paper focus-visible:outline-leaf-bright";
+      ? "bg-ink text-paper hover:bg-forest focus-visible:outline-forest"
+      : "bg-paper text-night hover:bg-leaf-glow focus-visible:outline-leaf-bright";
 
   return (
     <button
       type="button"
       onClick={onCopy}
       aria-label={copied ? "Copied to clipboard" : "Copy commands"}
-      className={`inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 font-mono text-[11px] transition focus-visible:outline-2 focus-visible:outline-offset-2 ${palette} ${className}`}
+      className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-4 py-2 font-mono text-[11.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${palette} ${className}`}
     >
       {copied ? (
         <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden="true">

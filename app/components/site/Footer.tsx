@@ -12,55 +12,37 @@ const LINKS = [
 export default function Footer() {
   return (
     <footer className="bg-night text-night-ink">
-      <div className="mx-auto w-full max-w-7xl px-5 py-14 sm:px-8 lg:px-12">
-        <div className="flex flex-col gap-10 border-b border-white/10 pb-10 md:flex-row md:items-start md:justify-between">
-          <div>
-            <a
-              href="#top"
-              aria-label="Eden home"
-              className="inline-flex items-center gap-2.5 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-leaf-bright"
-            >
-              <Image
-                src="/brand/eden-icon.svg"
-                alt=""
-                width={40}
-                height={40}
-                unoptimized
-              />
-              <span className="font-heading text-[2rem] font-semibold leading-none tracking-[-0.01em] text-paper">
-                Eden
-              </span>
-            </a>
-            <p className="mt-4 max-w-sm text-sm leading-relaxed text-night-muted">
-              Pull requests for running machines. Fork it, work it, merge what grew.
-            </p>
-          </div>
+      <div className="mx-auto flex w-full max-w-7xl flex-col gap-8 px-5 py-12 sm:px-8 md:flex-row md:items-center md:justify-between lg:px-12">
+        <a
+          href="#top"
+          aria-label="Eden home"
+          className="inline-flex w-fit items-center gap-2.5 rounded-full focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-leaf-bright"
+        >
+          <Image src="/brand/eden-icon.svg" alt="" width={32} height={32} unoptimized />
+          <span className="font-heading text-[1.75rem] font-semibold leading-none tracking-[-0.01em] text-paper">
+            Eden
+          </span>
+        </a>
 
-          <nav aria-label="Footer" className="flex flex-wrap gap-x-8 gap-y-3 text-sm text-night-muted">
-            {LINKS.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                className="transition-colors hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-leaf-bright"
-              >
-                {link.label}
-              </a>
-            ))}
+        <nav aria-label="Footer" className="flex flex-wrap items-center gap-2 text-sm text-night-muted">
+          {LINKS.map((link) => (
             <a
-              href="https://github.com/cridiv/Eden"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="transition-colors hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-leaf-bright"
+              key={link.href}
+              href={link.href}
+              className="rounded-full px-3.5 py-2 transition-colors hover:bg-night-2 hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-bright"
             >
-              GitHub ↗
+              {link.label}
             </a>
-          </nav>
-        </div>
-
-        <div className="mt-6 flex flex-col gap-2 text-xs text-night-muted/70 sm:flex-row sm:items-center sm:justify-between">
-          <p>Built for the Virtax holiday hackathon · 2026</p>
-          <p className="font-mono">Merges apply recorded changes. They never rerun commands.</p>
-        </div>
+          ))}
+          <a
+            href="https://github.com/cridiv/Eden"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="rounded-full bg-night-2 px-4 py-2 text-paper transition-colors hover:bg-night-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-bright"
+          >
+            GitHub ↗
+          </a>
+        </nav>
       </div>
     </footer>
   );

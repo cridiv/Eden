@@ -49,33 +49,37 @@ html {
   scroll-behavior: smooth;
 }
 
+section[id] {
+  scroll-margin-top: 6rem;
+}
+
 body {
-  background: var(--paper);
+  background: var(--night);
   color: var(--ink);
   font-family: var(--font-geist-sans), system-ui, sans-serif;
 }
 
 ::selection {
-  background: rgba(49, 199, 118, 0.35);
-  color: inherit;
+  background: var(--leaf-bright);
+  color: var(--night);
 }
 
-/* ---------- Hero: entrance fades (base state visible; animate from hidden) ---------- */
+/* ---------- Hero: subtle entrance ---------- */
 
 .hero-fade {
-  animation: eden-fade-up 0.85s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+  animation: eden-fade-up 0.65s cubic-bezier(0.2, 0.7, 0.2, 1) both;
 }
-.hero-fade-1 { animation-delay: 0.35s; }
-.hero-fade-2 { animation-delay: 0.46s; }
-.hero-fade-3 { animation-delay: 0.58s; }
+.hero-fade-1 { animation-delay: 0.16s; }
+.hero-fade-2 { animation-delay: 0.24s; }
+.hero-fade-3 { animation-delay: 0.32s; }
 .hero-card-rise {
-  animation: eden-card-in 1s cubic-bezier(0.2, 0.7, 0.2, 1) 0.5s both;
+  animation: eden-card-in 0.75s cubic-bezier(0.2, 0.7, 0.2, 1) 0.26s both;
 }
 
 @keyframes eden-fade-up {
   from {
     opacity: 0;
-    transform: translateY(18px);
+    transform: translateY(14px);
   }
   to {
     opacity: 1;
@@ -86,19 +90,19 @@ body {
 @keyframes eden-card-in {
   from {
     opacity: 0;
-    transform: translateY(26px) scale(0.985);
+    transform: translateY(18px);
   }
   to {
     opacity: 1;
-    transform: translateY(0) scale(1);
+    transform: translateY(0);
   }
 }
 
-/* ---------- Hero: branch graph card ---------- */
+/* ---------- Branch graph ---------- */
 
 .graph-draw {
   stroke-dasharray: 1;
-  animation: eden-draw 1.25s cubic-bezier(0.65, 0, 0.35, 1) both;
+  animation: eden-draw 1s cubic-bezier(0.65, 0, 0.35, 1) both;
 }
 
 @keyframes eden-draw {
@@ -106,89 +110,19 @@ body {
   to { stroke-dashoffset: 0; }
 }
 
-.graph-flow {
-  stroke-dasharray: 2 10;
-  animation: graph-flow 2.8s linear infinite;
-}
-
-@keyframes graph-flow {
-  to { stroke-dashoffset: -24; }
-}
-
-.graph-node-glow {
-  animation: graph-pulse 4.2s ease-in-out infinite;
-}
-
-@keyframes graph-pulse {
-  0%, 100% { opacity: 0.28; }
-  50% { opacity: 0.62; }
-}
-
-.graph-leaf {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: eden-sway 3.8s ease-in-out infinite alternate;
-}
-
-@keyframes eden-sway {
-  from { transform: rotate(-3deg); }
-  to { transform: rotate(3deg); }
-}
-
-/* ---------- Hero: pollen / fireflies ---------- */
-
-.pollen {
-  position: absolute;
-  border-radius: 9999px;
-  background: radial-gradient(
-    circle at 35% 35%,
-    rgba(244, 255, 226, 0.95),
-    rgba(140, 240, 176, 0.55) 55%,
-    rgba(140, 240, 176, 0) 72%
-  );
-  box-shadow: 0 0 12px 2px rgba(180, 245, 190, 0.32);
-  animation: pollen-drift var(--dur, 12s) ease-in-out var(--delay, 0s) infinite;
-  will-change: transform, opacity;
-}
-
-@keyframes pollen-drift {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(0.8);
-    opacity: 0;
-  }
-  12% { opacity: var(--peak, 0.5); }
-  50% {
-    transform: translate3d(var(--dx, 16px), var(--dy, -36px), 0) scale(1.1);
-    opacity: var(--peak, 0.5);
-  }
-  88% { opacity: 0; }
-}
-
-/* ---------- Hero: scroll cue ---------- */
-
-.scroll-cue {
-  animation: scroll-cue 2.4s ease-in-out infinite;
-  transform-origin: top;
-}
-
-@keyframes scroll-cue {
-  0%, 100% { transform: scaleY(0.45); opacity: 0.35; }
-  50% { transform: scaleY(1); opacity: 0.85; }
-}
-
-/* ---------- Scroll-driven section reveals (progressive) ---------- */
+/* ---------- Scroll-driven section reveals ---------- */
 
 @supports (animation-timeline: view()) {
   .reveal {
     animation: eden-reveal linear both;
     animation-timeline: view();
-    animation-range: entry 0% entry 85%;
+    animation-range: entry 0% entry 75%;
   }
 
   @keyframes eden-reveal {
     from {
       opacity: 0;
-      transform: translateY(26px);
+      transform: translateY(18px);
     }
     to {
       opacity: 1;
@@ -205,15 +139,7 @@ body {
   .hero-fade,
   .hero-card-rise,
   .graph-draw,
-  .graph-flow,
-  .graph-node-glow,
-  .graph-leaf,
-  .reveal,
-  .scroll-cue {
+  .reveal {
     animation: none !important;
-  }
-
-  .pollen {
-    display: none;
   }
 }
