@@ -21,14 +21,21 @@ Fork a running [Virtax](https://virtax.dev/) virtual machine in milliseconds, le
 [![Agent Skill](https://img.shields.io/badge/AI%20Agents-SKILL.md%20Included-D4A653?style=flat-square&labelColor=173F2F)](skills/eden/SKILL.md)
 [![Go Report / Release](https://img.shields.io/github/actions/workflow/status/cridiv/Eden/release.yml?label=Release&color=173F2F&style=flat-square)](.github/workflows/release.yml)
 
-[Website](https://eden.boxd.sh) · [Why Eden](#why-eden) · [Quickstart](#quickstart) · [AI Agent Skill](#use-eden-with-ai-coding-agents) · [Live Proof](#verified-live-on-virtax-0122) · [Benchmarks](#measured-performance) · [Architecture](#architecture) · [Deploy](#deploy-on-virtax-0122)
+[Website](https://eden.boxd.sh) · [Demo Video](#demo-video) · [Why Eden](#why-eden) · [Quickstart](#quickstart) · [AI Agent Skill](#use-eden-with-ai-coding-agents) · [Live Proof](#verified-live-on-virtax-0122) · [Benchmarks](#measured-performance) · [Architecture](#architecture) · [Deploy](#deploy-on-virtax-0122)
 
 </div>
 
-<!-- Uncomment and add the final demo video link before submission -->
-<!--
-> **Demo video:** [Watch the 2:30 walkthrough on Virtax 0.1.22](<link>)
--->
+<a id="demo-video"></a>
+
+<div align="center">
+
+<a href="https://youtu.be/eCOmpodWo2Q">
+  <img src="https://img.youtube.com/vi/eCOmpodWo2Q/maxresdefault.jpg" alt="Watch the Eden demo video on YouTube" width="760" />
+</a>
+
+<p><sub>▶ <a href="https://youtu.be/eCOmpodWo2Q"><strong>Watch the demo walkthrough on YouTube</strong></a> — live 4-VM Virtax 0.1.22 fork, merge, and Postgres conflict resolution</sub></p>
+
+</div>
 
 ---
 
