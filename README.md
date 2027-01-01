@@ -94,7 +94,7 @@ eden status web
 
 ### 3. Use Eden with AI Coding Agents
 
-Eden ships a ready-to-use portable Agent Skill at [`skills/eden/SKILL.md`](skills/eden/SKILL.md)—no separate MCP server to host or maintain. Any agent that can run shell commands (Claude Code, Codex, Cursor, Antigravity, Gemini CLI) learns the exact `eden` CLI commands plus strict merge-safety guardrails (always `--dry-run` first, never guess conflict winners, never pass `--ignore-untracked` silently, always merge into a fresh target VM).
+Eden ships a ready-to-use portable Agent Skill at [`skills/eden/SKILL.md`](skills/eden/SKILL.md). Any agent that can run shell commands (Claude Code, Codex, Cursor, Antigravity, Gemini CLI) learns the exact `eden` CLI commands plus strict merge-safety guardrails (always `--dry-run` first, never guess conflict winners, never pass `--ignore-untracked` silently, always merge into a fresh target VM).
 
 ```bash
 # Install directly via skills.sh (or copy skills/eden/ into .agents/skills/eden/ or .claude/skills/eden/)
