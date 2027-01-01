@@ -511,9 +511,6 @@ Eden/
 
 Built from scratch for the **[Virtax Holiday Hackathon](https://virtax.dev/hackathon/)** (21 December 2026 – 2 January 2027) by:
 
-- **James** _(Engineer 1)_ — `shared/` contracts, `eden-history` (`historyd`), SQLite WAL ledger, SHA-256 blob store, Virtax `Hosted.WhoIs` identity, three-way merge planner, `history/pgcapture` logical decoding, and atomic transactional `db_merge`.
-- **Joshua** _(Engineer 2)_ — `eden` CLI, `virtax-sessiond` guest daemon, Virtax 0.1.22 control/init gRPC integration, file/npm/service capture, apply & test runner, cluster deployment config, and demo app.
-
 ### Third-party software & libraries
 
 - **Virtax 0.1.22** & vendored gRPC protocol definitions (`platform/proto/virtax/`)
