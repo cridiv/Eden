@@ -1,10 +1,6 @@
 <div align="center">
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/eden-hex-merge-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/eden-hex-merge-light.svg">
-  <img alt="Eden logo" src="docs/assets/eden-hex-merge-light.svg" width="96">
-</picture>
+<img src="./docs/assets/eden-hex-merge-dark.png" alt="Eden logo" width="96" />
 
 # Eden
 
