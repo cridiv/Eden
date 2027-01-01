@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="./docs/assets/eden-hex-merge-dark.png" alt="Eden logo" width="96" />
+<img src="app/assets/eden-hex-merge-dark.png" alt="Eden logo" width="96" />
 
 # Eden
 
@@ -109,7 +109,7 @@ Once installed, prompt your agent naturally:
 
 ## Verified Live on Virtax 0.1.22
 
-Every command and output below comes directly from our live 4-VM Virtax 0.1.22 run ([`docs/demo-transcript.txt`](docs/demo-transcript.txt)) with **zero `--ignore-untracked` flags** and **zero faked output**.
+Every command and output below comes directly from our live 4-VM Virtax 0.1.22 run with **zero `--ignore-untracked` flags** and **zero faked output**.
 
 ### The workflow
 
@@ -384,7 +384,7 @@ Eden/
 ├── install.sh                              # One-line binary installer (GitHub Releases + SHA-256)
 ├── .github/workflows/release.yml           # Tag-triggered CLI release & ghcr.io image publisher
 ├── skills/eden/SKILL.md                    # Portable AI Agent Skill for Claude Code, Codex, Cursor, etc.
-├── docs/assets/                            # Official Eden SVG & PNG logos (dark + light variants)
+├── app/assets/                             # Official Eden SVG & PNG logos (dark + light variants)
 ├── shared/                                 # Shared contracts between history & platform
 │   ├── types.go                            # Commit, Checkpoint, ChangeSet, MergePlan, Conflict
 │   ├── rpc.go                              # History HTTP + sessiond call contracts & error codes
