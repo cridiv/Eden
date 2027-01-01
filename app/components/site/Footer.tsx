@@ -29,7 +29,7 @@ export default function Footer() {
             <a
               key={link.href}
               href={link.href}
-              className="rounded-full px-3.5 py-2 transition-colors hover:bg-night-2 hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-bright"
+              className="rounded-full px-3 py-1.5 transition-colors hover:bg-night-2 hover:text-paper focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-bright"
             >
               {link.label}
             </a>
@@ -38,7 +38,7 @@ export default function Footer() {
             href="https://github.com/cridiv/Eden"
             target="_blank"
             rel="noopener noreferrer"
-            className="rounded-full bg-night-2 px-4 py-2 text-paper transition-colors hover:bg-night-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-bright"
+            className="rounded-full bg-night-2 px-3.5 py-1.5 text-paper transition-colors hover:bg-night-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-bright"
           >
             GitHub ↗
           </a>

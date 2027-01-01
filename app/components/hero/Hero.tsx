@@ -1,4 +1,5 @@
 import Header from "@/components/site/Header";
+import HeroBackground from "@/components/hero/HeroBackground";
 import HeroGraph from "@/components/hero/HeroGraph";
 import CopyButton from "@/components/ui/CopyButton";
 
@@ -8,11 +9,12 @@ export default function Hero() {
   return (
     <section
       id="top"
-      className="relative flex min-h-[100svh] flex-col bg-night text-night-ink"
+      className="relative isolate flex min-h-[100svh] flex-col overflow-hidden bg-night text-night-ink"
     >
+      <HeroBackground />
       <Header />
 
-      <div className="mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center px-5 pt-32 pb-20 sm:px-8 sm:pt-36 lg:px-12">
+      <div className="relative z-10 mx-auto flex w-full max-w-7xl flex-1 flex-col justify-center px-5 pt-32 pb-20 sm:px-8 sm:pt-36 lg:px-12">
         <div className="grid items-center gap-12 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.9fr)] lg:gap-16">
           <div>
             <h1 className="hero-fade text-balance font-heading text-[clamp(3.1rem,5.4vw,5rem)] font-medium leading-[0.98] tracking-[-0.02em] text-paper">
@@ -27,7 +29,7 @@ export default function Hero() {
             <div className="hero-fade hero-fade-2 mt-9 flex flex-wrap items-center gap-3">
               <a
                 href="#how-it-works"
-                className="inline-flex min-h-12 items-center gap-2 rounded-full bg-paper px-7 py-3 text-sm font-medium text-night transition-colors hover:bg-leaf-glow focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-leaf-bright"
+                className="inline-flex items-center gap-2 rounded-full bg-paper px-5 py-2 text-[13.5px] font-medium text-night transition-colors hover:bg-leaf-glow focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-leaf-bright"
               >
                 See how it works
                 <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden="true">
@@ -44,7 +46,7 @@ export default function Hero() {
                 href="https://github.com/cridiv/Eden"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-12 items-center gap-2 rounded-full border border-line-dark bg-night-2 px-7 py-3 text-sm font-medium text-paper transition-colors hover:bg-night-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-bright"
+                className="inline-flex items-center gap-2 rounded-full border border-line-dark bg-night-2 px-5 py-2 text-[13.5px] font-medium text-paper transition-colors hover:bg-night-3 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-leaf-bright"
               >
                 View on GitHub
                 <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden="true">

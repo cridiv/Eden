@@ -46,7 +46,7 @@ export default function WhyEden() {
           {PILLARS.map((pillar) => (
             <div
               key={pillar.title}
-              className="reveal rounded-3xl border border-ink/10 bg-surface p-7"
+              className="reveal rounded-3xl border border-line-light bg-surface p-7"
             >
               <pillar.icon className="size-6 text-forest" />
               <h3 className="mt-5 text-[1.1rem] font-semibold text-ink">{pillar.title}</h3>

@@ -40,7 +40,7 @@ export default function CopyButton({ text, className = "", variant = "dark" }: C
       type="button"
       onClick={onCopy}
       aria-label={copied ? "Copied to clipboard" : "Copy commands"}
-      className={`inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-4 py-2 font-mono text-[11.5px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${palette} ${className}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 font-mono text-[11px] font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 ${palette} ${className}`}
     >
       {copied ? (
         <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden="true">

@@ -19,6 +19,7 @@
   --night-ink: #e8f1e4;
   --night-muted: #9db8a8;
   --line-dark: #1c3a2a;
+  --line-light: #e0dac8;
 }
 
 @theme inline {
@@ -40,6 +41,7 @@
   --color-night-ink: var(--night-ink);
   --color-night-muted: var(--night-muted);
   --color-line-dark: var(--line-dark);
+  --color-line-light: var(--line-light);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
   --font-heading: var(--font-eleko);

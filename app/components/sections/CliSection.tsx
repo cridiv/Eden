@@ -25,7 +25,7 @@ export default function CliSection() {
             </p>
             <a
               href="#install"
-              className="mt-8 inline-flex min-h-12 items-center gap-2 rounded-full bg-paper px-7 py-3 text-sm font-medium text-night transition-colors hover:bg-leaf-glow focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-leaf-bright"
+              className="mt-8 inline-flex items-center gap-2 rounded-full bg-paper px-5 py-2 text-[13.5px] font-medium text-night transition-colors hover:bg-leaf-glow focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-leaf-bright"
             >
               Get started
               <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden="true">

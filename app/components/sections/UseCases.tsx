@@ -41,7 +41,7 @@ export default function UseCases() {
             {CASES.map((item) => (
               <article
                 key={item.title}
-                className="reveal rounded-3xl border border-ink/10 bg-surface p-7 transition-colors hover:border-forest/35"
+                className="reveal rounded-3xl border border-line-light bg-surface p-7 transition-colors hover:border-forest"
               >
                 <span className="flex size-11 items-center justify-center rounded-full bg-forest text-paper">
                   <item.icon className="size-5" />

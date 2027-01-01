@@ -21,7 +21,7 @@ export default function InstallSection() {
               Plant your first <span className="text-forest">checkpoint.</span>
             </h2>
 
-            <div className="mt-8 flex w-full max-w-xl flex-col gap-3 rounded-3xl border border-ink/10 bg-surface p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
+            <div className="mt-8 flex w-full max-w-xl flex-col gap-3 rounded-3xl border border-line-light bg-surface p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-5">
               <div className="min-w-0 font-mono text-[12px] leading-relaxed text-ink">
                 <div className="break-all">
                   <span className="mr-2 select-none text-forest">$</span>
@@ -40,7 +40,7 @@ export default function InstallSection() {
                 href="https://github.com/cridiv/Eden"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex min-h-12 items-center gap-2 rounded-full bg-ink px-7 py-3 text-sm font-medium text-paper transition-colors hover:bg-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
+                className="inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2 text-[13.5px] font-medium text-paper transition-colors hover:bg-forest focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-forest"
               >
                 GitHub
                 <svg viewBox="0 0 16 16" className="size-3.5" fill="none" aria-hidden="true">
@@ -56,7 +56,7 @@ export default function InstallSection() {
             </div>
           </div>
 
-          <ul className="reveal grid gap-4 rounded-3xl border border-ink/10 bg-surface p-8">
+          <ul className="reveal grid gap-4 rounded-3xl border border-line-light bg-surface p-8">
             {REQUIREMENTS.map((item) => (
               <li key={item} className="flex items-start gap-3 text-[15px] leading-relaxed text-ink-muted">
                 <CheckIcon className="mt-1 size-4 shrink-0 text-forest" />

@@ -40,7 +40,7 @@ export default function FieldGuide() {
           {CARDS.map((card) => (
             <article
               key={card.title}
-              className="reveal flex flex-col rounded-3xl border border-ink/10 bg-surface p-7 transition-colors hover:border-forest/35"
+              className="reveal flex flex-col rounded-3xl border border-line-light bg-surface p-7 transition-colors hover:border-forest"
             >
               <span className="flex size-11 items-center justify-center rounded-full bg-forest text-paper">
                 <card.icon className="size-5" />

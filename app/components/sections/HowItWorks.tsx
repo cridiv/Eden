@@ -44,7 +44,7 @@ export default function HowItWorks() {
             </p>
           </div>
 
-          <ol className="divide-y divide-ink/10 border-y border-ink/10">
+          <ol className="divide-y divide-line-light border-y border-line-light">
             {STEPS.map((step, index) => (
               <li
                 key={step.title}
