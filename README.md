@@ -1,10 +1,6 @@
 <div align="center">
 <h1>
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="app/public/brand/eden-hex-merge-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="app/public/brand/eden-hex-merge-light.svg">
-    <img alt="Eden logo" src="app/public/brand/eden-hex-merge-light.svg" width="60" align="absmiddle">
-  </picture>
+  <img alt="Eden logo" src="app/public/brand/eden-hex-merge-dark.svg" width="60" align="absmiddle">
   &nbsp;Eden
 </h1>
 
@@ -33,7 +29,7 @@ Fork a running [Virtax](https://virtax.dev/) virtual machine in milliseconds, le
   <img src="https://img.youtube.com/vi/eCOmpodWo2Q/maxresdefault.jpg" alt="Watch the Eden demo video on YouTube" width="760" />
 </a>
 
-<p><sub>▶ <a href="https://youtu.be/eCOmpodWo2Q"><strong>Watch the demo walkthrough on YouTube</strong></a> — live 4-VM Virtax 0.1.22 fork, merge, and Postgres conflict resolution</sub></p>
+<p><sub>▶ <a href="https://youtu.be/eCOmpodWo2Q"><strong>Watch the demo walkthrough on YouTube</strong></a></sub></p>
 
 </div>
 
