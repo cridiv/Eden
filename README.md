@@ -79,7 +79,7 @@ Git only understands source files. It cannot see that `agent-a` added a Postgres
 **With Go (recommended — Go 1.26+):**
 
 ```bash
-go install github.com/cridiv/Eden/platform/cmd/eden@latest
+go install github.com/cridiv/Eden/platform/cmd/eden@v0.1.0
 eden version
 ```
 
@@ -347,14 +347,14 @@ go test -race ./...
 
 ### Register Eden services in `cluster.toml`
 
-Every `v*` release tag automatically publishes container images to GitHub Container Registry (`ghcr.io/cridiv/eden-history:latest` and `ghcr.io/cridiv/eden-sessiond:latest`), or you can build from [`history/Dockerfile`](history/Dockerfile) and [`platform/image/Containerfile`](platform/image/Containerfile).
+Every `v*` release tag automatically publishes container images to GitHub Container Registry (`ghcr.io/cridiv/eden-history:v0.1.0` / `:latest` and `ghcr.io/cridiv/eden-sessiond:v0.1.0` / `:latest`), or you can build from [`history/Dockerfile`](history/Dockerfile) and [`platform/image/Containerfile`](platform/image/Containerfile).
 
 Add both services to your `cluster.toml` (see [`platform/deploy/cluster.toml.example`](platform/deploy/cluster.toml.example)):
 
 ```toml
 [[cluster.guest_services]]
 name = "virtax-sessiond"
-image = "ghcr.io/cridiv/eden-sessiond:latest"
+image = "ghcr.io/cridiv/eden-sessiond:v0.1.0"
 command = ["/bin/virtax-sessiond"]
 hooks = ["before-capture", "after-start-from-point", "after-wake"]
 keeps = "/var/lib/eden"
@@ -362,7 +362,7 @@ keeps = "/var/lib/eden"
 [[cluster.host_services]]
 name = "eden-history"
 at = "169.254.169.254"
-image = "ghcr.io/cridiv/eden-history:latest"
+image = "ghcr.io/cridiv/eden-history:v0.1.0"
 command = ["/bin/historyd"]
 config = { dataDir = "/var/lib/virtax/services/host/eden-history/data" }
 ```

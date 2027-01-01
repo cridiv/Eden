@@ -4,7 +4,7 @@ import ActionButton from "@/components/ui/ActionButton";
 import CopyButton from "@/components/ui/CopyButton";
 
 const INSTALL =
-  "go install github.com/cridiv/Eden/platform/cmd/eden@latest\neden version";
+  "go install github.com/cridiv/Eden/platform/cmd/eden@v0.1.0\neden version";
 
 export default function Hero() {
   return (
@@ -72,7 +72,7 @@ export default function Hero() {
               <div className="min-w-0 font-mono text-[12px] leading-relaxed text-night-ink">
                 <div className="break-all">
                   <span className="mr-2 select-none text-leaf-bright">$</span>
-                  go install github.com/cridiv/Eden/platform/cmd/eden@latest
+                  go install github.com/cridiv/Eden/platform/cmd/eden@v0.1.0
                 </div>
                 <div className="mt-1 break-all">
                   <span className="mr-2 select-none text-leaf-bright">$</span>
