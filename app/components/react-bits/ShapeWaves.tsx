@@ -34,10 +34,18 @@ export default function ShapeWaves({
     let inView = true;
     let visible = document.visibilityState === "visible";
 
-    // Offscreen mask canvas so wordmark cutout is crisp and zero-cost per frame
+    // Offscreen mask canvas for crisp half-cropped wordmark cutout
     const maskCanvas = document.createElement("canvas");
     const maskCtx = maskCanvas.getContext("2d");
     let maskData: Uint8ClampedArray | null = null;
+
+    const resolveFontFamily = () => {
+      const fromBody = getComputedStyle(document.documentElement)
+        .getPropertyValue("--font-eleko")
+        .trim();
+      if (fromBody) return `${fromBody}, system-ui, sans-serif`;
+      return `${getComputedStyle(document.body).fontFamily || "system-ui, sans-serif"}`;
+    };
 
     const buildMask = () => {
       if (!maskCtx) return;
@@ -45,11 +53,14 @@ export default function ShapeWaves({
       maskCanvas.height = height;
       maskCtx.clearRect(0, 0, width, height);
       maskCtx.fillStyle = "#ffffff";
-      const fontSize = Math.min(width * 0.34, height * 1.65);
-      maskCtx.font = `700 ${fontSize}px var(--font-eleko), system-ui, sans-serif`;
+
+      // Size large enough to read unmistakably across mobile & desktop
+      const fontSize = Math.max(88, Math.min(width * 0.34, height * 1.55));
+      maskCtx.font = `700 ${fontSize}px ${resolveFontFamily()}`;
       maskCtx.textAlign = "center";
       maskCtx.textBaseline = "alphabetic";
-      maskCtx.fillText(wordmark, width * 0.5, height * 1.24);
+      // Push baseline below bottom edge so letters appear cleanly half-cropped
+      maskCtx.fillText(wordmark, width * 0.5, height + fontSize * 0.28);
       maskData = maskCtx.getImageData(0, 0, width, height).data;
     };
 
@@ -74,13 +85,13 @@ export default function ShapeWaves({
       for (let r = 0; r < rows; r++) {
         const y = r * cell + cell * 0.5;
         const ny = r / Math.max(rows, 1);
-        const fade = Math.min(1, Math.pow(ny, 0.72) * 1.08);
+        const fade = Math.min(1, 0.22 + Math.pow(ny, 0.65) * 0.85);
         const py = Math.min(height - 1, Math.floor(y));
 
         for (let c = 0; c < cols; c++) {
           const x = c * cell + cell * 0.5;
           const px = Math.min(width - 1, Math.floor(x));
-          const inText = maskData ? maskData[(py * width + px) * 4 + 3] > 110 : false;
+          const inText = maskData ? maskData[(py * width + px) * 4 + 3] > 90 : false;
 
           const wave =
             Math.sin(c * 0.16 + r * 0.12 - t * 1.4) * 0.5 +
@@ -89,15 +100,15 @@ export default function ShapeWaves({
 
           const shapeIdx = SHAPES[(c + r * 2) % 3];
           const size = inText
-            ? Math.max(1.2, (cell * 0.22) * (0.55 + pulse * 0.45))
-            : Math.max(1.6, (cell * 0.36) * (0.42 + pulse * 0.58));
+            ? Math.max(1.2, cell * 0.18 * (0.5 + pulse * 0.5))
+            : Math.max(2.0, cell * 0.42 * (0.45 + pulse * 0.55));
 
           if (inText) {
-            ctx.fillStyle = "#155238";
-            ctx.globalAlpha = 0.28 + pulse * 0.25;
+            ctx.fillStyle = "#0b2317";
+            ctx.globalAlpha = 0.5;
           } else {
             ctx.fillStyle = COLORS[(c * 3 + r) % COLORS.length];
-            ctx.globalAlpha = 0.18 + pulse * 0.78;
+            ctx.globalAlpha = 0.26 + pulse * 0.72;
           }
 
           if (shapeIdx === 0) {
@@ -157,6 +168,12 @@ export default function ShapeWaves({
 
     resize();
     draw(performance.now());
+    // Rebuild mask once webfont finishes loading so Eleko renders properly
+    document.fonts?.ready.then(() => {
+      buildMask();
+      draw(performance.now());
+    });
+
     observer.observe(canvas);
     window.addEventListener("resize", onResize, { passive: true });
     document.addEventListener("visibilitychange", onVisibility);
